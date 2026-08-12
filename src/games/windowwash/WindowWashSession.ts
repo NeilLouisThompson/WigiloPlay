@@ -153,25 +153,16 @@ export class WindowWashSession implements GameSession {
       fogCtx.fill();
     }
 
-    // Punch smooth circular holes where cleaned
+    // Punch clean areas — solid rectangles merge into smooth shapes
     fogCtx.globalCompositeOperation = 'destination-out';
     const cellW = width / WINDOW_WASH_CONFIG.gridCols;
     const cellH = height / WINDOW_WASH_CONFIG.gridRows;
 
+    fogCtx.fillStyle = 'rgba(0,0,0,1)';
     for (let r = 0; r < WINDOW_WASH_CONFIG.gridRows; r++) {
       for (let c = 0; c < WINDOW_WASH_CONFIG.gridCols; c++) {
         if (this.grid[r][c] === 1) {
-          const cx = (c + 0.5) * cellW;
-          const cy = (r + 0.5) * cellH;
-          const radius = Math.max(cellW, cellH) * 0.75;
-          const grad = fogCtx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-          grad.addColorStop(0, 'rgba(0,0,0,1)');
-          grad.addColorStop(0.8, 'rgba(0,0,0,0.9)');
-          grad.addColorStop(1, 'rgba(0,0,0,0)');
-          fogCtx.fillStyle = grad;
-          fogCtx.beginPath();
-          fogCtx.arc(cx, cy, radius, 0, Math.PI * 2);
-          fogCtx.fill();
+          fogCtx.fillRect(c * cellW - 1, r * cellH - 1, cellW + 2, cellH + 2);
         }
       }
     }

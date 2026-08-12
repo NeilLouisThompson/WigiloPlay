@@ -5,7 +5,7 @@ export const WINDOW_WASH_CONFIG = {
   gridRows: 16,
   pointsPerCell: 1,
   completionThreshold: 0.88,
-  brushRadius: 3,
+  brushRadius: 4,
 };
 
 export const WASH_DIFFICULTY: Record<Difficulty, { speed: number; tolerance: number; threshold: number }> = {
