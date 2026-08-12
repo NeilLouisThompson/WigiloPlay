@@ -101,27 +101,35 @@ export class GameLoop {
   };
 
   private drawTrackingDots(ctx: CanvasRenderingContext2D, w: number, h: number, input: MotionInput): void {
+    // Debug: always show tracking state
+    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    ctx.fillRect(w - 220, h - 60, 210, 50);
+    ctx.fillStyle = '#fff';
+    ctx.font = '12px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`src: ${input.source} | conf: ${input.confidence.toFixed(2)}`, w - 210, h - 42);
+    ctx.fillText(`L: ${input.leftWrist ? `${input.leftWrist.x.toFixed(2)},${input.leftWrist.y.toFixed(2)}` : 'none'} R: ${input.rightWrist ? `${input.rightWrist.x.toFixed(2)},${input.rightWrist.y.toFixed(2)}` : 'none'}`, w - 210, h - 22);
+
     if (input.source === 'demo') return;
 
     const drawHand = (x: number, y: number, color: string) => {
       ctx.beginPath();
-      ctx.arc(x * w, y * h, 20, 0, Math.PI * 2);
+      ctx.arc(x * w, y * h, 24, 0, Math.PI * 2);
       ctx.fillStyle = color;
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(x * w, y * h, 22, 0, Math.PI * 2);
+      ctx.arc(x * w, y * h, 26, 0, Math.PI * 2);
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 3;
       ctx.stroke();
     };
 
-    if (input.leftWrist) drawHand(input.leftWrist.x, input.leftWrist.y, 'rgba(43, 127, 255, 0.6)');
-    if (input.rightWrist) drawHand(input.rightWrist.x, input.rightWrist.y, 'rgba(243, 111, 86, 0.6)');
+    if (input.leftWrist) drawHand(input.leftWrist.x, input.leftWrist.y, 'rgba(43, 127, 255, 0.7)');
+    if (input.rightWrist) drawHand(input.rightWrist.x, input.rightWrist.y, 'rgba(243, 111, 86, 0.7)');
 
-    // Body center dot
     ctx.beginPath();
-    ctx.arc(input.bodyCenter.x * w, input.bodyCenter.y * h, 8, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(56, 168, 115, 0.5)';
+    ctx.arc(input.bodyCenter.x * w, input.bodyCenter.y * h, 10, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(56, 168, 115, 0.6)';
     ctx.fill();
   }
 }

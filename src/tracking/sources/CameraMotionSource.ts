@@ -35,6 +35,7 @@ export class CameraMotionSource implements MotionInputSource {
   private prevTimestamp = 0;
   private smoothedShoulderWidth = 0.2;
   private smoothedHipHeight = 0.55;
+  private lastVideoTime = -1;
 
   async start(): Promise<void> {
     this.stream = await navigator.mediaDevices.getUserMedia({
@@ -96,10 +97,17 @@ export class CameraMotionSource implements MotionInputSource {
   private tick = (): void => {
     if (!this.running || !this.video || !this.poseLandmarker) return;
 
-    // Keep video alive — re-play if it gets paused
+    // Keep video alive
     if (this.video.paused) {
       void this.video.play();
     }
+
+    // Only detect when video has a new frame
+    if (this.video.readyState < 2 || this.video.currentTime === this.lastVideoTime) {
+      this.animId = requestAnimationFrame(this.tick);
+      return;
+    }
+    this.lastVideoTime = this.video.currentTime;
 
     const timestamp = performance.now();
     const deltaMs = timestamp - this.prevTimestamp;
@@ -133,7 +141,7 @@ export class CameraMotionSource implements MotionInputSource {
         confidence = visibilityCount > 0 ? visibilitySum / visibilityCount : 0;
       }
     } catch {
-      // Detection failed this frame — use previous landmarks, keep loop alive
+      // Detection failed — use previous landmarks, keep loop alive
       landmarks = { ...this.prevLandmarks };
     }
 
