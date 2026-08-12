@@ -32,7 +32,9 @@ export class AthleticsSession implements GameSession {
   start(): void {
     this.state.status = 'running';
     this.elapsedMs = 0;
-    this.nextChallenge();
+    this.challengeIndex = 0;
+    this.currentChallenge = ATHLETICS_CONFIG.challenges[0];
+    this.challengeTimer = 0;
   }
 
   pause(): void { this.state.status = 'paused'; }
