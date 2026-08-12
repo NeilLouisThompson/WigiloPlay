@@ -166,10 +166,10 @@ export class RowboatSession implements GameSession {
     const waterLine = height * 0.55;
 
     if (this.cameraActive) {
-      // EyeToy mode: semi-transparent overlay on camera feed
-      ctx.fillStyle = 'rgba(79, 195, 247, 0.25)';
-      ctx.fillRect(0, 0, width, waterLine);
-      ctx.fillStyle = 'rgba(41, 182, 246, 0.35)';
+      // Clear canvas so live video shows through
+      ctx.clearRect(0, 0, width, height);
+      // Semi-transparent water zone at bottom
+      ctx.fillStyle = 'rgba(41, 182, 246, 0.3)';
       ctx.fillRect(0, waterLine, width, height - waterLine);
     } else {
       // Sky

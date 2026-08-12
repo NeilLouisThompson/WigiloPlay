@@ -7,6 +7,7 @@ import { setupCanvas } from '../engine/Renderer';
 import { MotionMeter } from '../components/MotionMeter';
 import { formatTime } from '../utils/time';
 import { DemoMotionSource } from '../tracking/sources/DemoMotionSource';
+import type { CameraMotionSource } from '../tracking/sources/CameraMotionSource';
 import type { GameSession, GameState, FeedbackEvent } from '../engine/GameDefinition';
 import type { MotionInput } from '../tracking/types';
 
@@ -14,11 +15,13 @@ export function PlayScreen() {
   const navigate = useNavigate();
   const { selectedGame, difficulty, durationMs, motionSource, setMotionSource, latestInput, setLatestInput, setLastResult, recordScore } = useGame();
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
   const loopRef = useRef<GameLoop | null>(null);
   const sessionRef = useRef<GameSession | null>(null);
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [paused, setPaused] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackEvent | null>(null);
+  const [showVideo, setShowVideo] = useState(false);
   const latestInputRef = useRef<MotionInput | null>(latestInput);
   const startedRef = useRef(false);
 
@@ -30,7 +33,6 @@ export function PlayScreen() {
     if (!selectedGame || !canvasRef.current || startedRef.current) return;
     startedRef.current = true;
 
-    // Ensure we have a motion source — fallback to demo if none available
     let source = motionSource;
     if (!source) {
       source = new DemoMotionSource();
@@ -38,15 +40,25 @@ export function PlayScreen() {
       void source.start();
     }
 
-    const game = getGame(selectedGame);
     const isCameraActive = source.kind === 'camera';
+
+    // Wire live video element for camera mode
+    if (isCameraActive && videoRef.current) {
+      const camSource = source as CameraMotionSource;
+      const srcVideo = camSource.getVideoElement();
+      if (srcVideo && srcVideo.srcObject) {
+        videoRef.current.srcObject = srcVideo.srcObject;
+        void videoRef.current.play();
+        setShowVideo(true);
+      }
+    }
+
+    const game = getGame(selectedGame);
     const session = game.createSession({
       difficulty,
       durationMs,
       cameraActive: isCameraActive,
-      onScore: () => {
-        setGameState(session.getState());
-      },
+      onScore: () => { setGameState(session.getState()); },
       onFeedback: (event) => {
         setFeedback(event);
         setGameState(session.getState());
@@ -68,16 +80,6 @@ export function PlayScreen() {
     loop.setSession(session);
     loopRef.current = loop;
 
-    // If camera source, pipe the video into the game loop as background
-    if (source.kind === 'camera') {
-      const camSource = source as import('../tracking/sources/CameraMotionSource').CameraMotionSource;
-      const video = camSource.getVideoElement();
-      if (video && video.paused) {
-        void video.play();
-      }
-      loop.setVideo(video);
-    }
-
     session.start();
     loop.start();
 
@@ -88,43 +90,37 @@ export function PlayScreen() {
     return () => {
       unsub();
       loop.stop();
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
     };
   }, [selectedGame, difficulty, durationMs, motionSource, navigate, setLastResult, recordScore, setMotionSource, setLatestInput]);
 
-  // Update displayed state periodically
   useEffect(() => {
     const interval = setInterval(() => {
-      if (sessionRef.current) {
-        setGameState(sessionRef.current.getState());
-      }
+      if (sessionRef.current) setGameState(sessionRef.current.getState());
     }, 100);
     return () => clearInterval(interval);
   }, []);
 
   const handlePause = useCallback(() => {
-    if (loopRef.current) {
-      loopRef.current.pause();
-      sessionRef.current?.pause();
-      setPaused(true);
-    }
+    loopRef.current?.pause();
+    sessionRef.current?.pause();
+    setPaused(true);
   }, []);
 
   const handleResume = useCallback(() => {
-    if (loopRef.current) {
-      loopRef.current.resume();
-      sessionRef.current?.resume();
-      setPaused(false);
-    }
+    loopRef.current?.resume();
+    sessionRef.current?.resume();
+    setPaused(false);
   }, []);
 
   const handleRestart = useCallback(() => {
-    if (loopRef.current && sessionRef.current) {
-      loopRef.current.stop();
-      sessionRef.current.stop();
-      startedRef.current = false;
-      setPaused(false);
-      navigate('/play');
-    }
+    if (loopRef.current) loopRef.current.stop();
+    if (sessionRef.current) sessionRef.current.stop();
+    startedRef.current = false;
+    setPaused(false);
+    navigate('/play');
   }, [navigate]);
 
   const handleExit = useCallback(() => {
@@ -134,31 +130,49 @@ export function PlayScreen() {
   }, [navigate, motionSource]);
 
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
+    <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', background: '#000' }}>
+      {/* Live camera video layer — always updating */}
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        muted
+        style={{
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          transform: 'scaleX(-1)',
+          display: showVideo ? 'block' : 'none',
+        }}
+      />
+
+      {/* Game canvas layer — transparent where no game content */}
       <canvas
         ref={canvasRef}
-        style={{ width: '100%', height: '100%', display: 'block' }}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }}
       />
 
       {/* HUD */}
-      <div style={{ position: 'absolute', top: 12, left: 12, display: 'flex', gap: 12, alignItems: 'center' }}>
-        <span style={{ fontWeight: 700, fontSize: '1.2rem', color: '#fff', textShadow: '0 1px 3px rgba(0,0,0,0.5)' }}>
+      <div style={{ position: 'absolute', top: 12, left: 12, display: 'flex', gap: 12, alignItems: 'center', zIndex: 5 }}>
+        <span style={{ fontWeight: 700, fontSize: '1.4rem', color: '#fff', textShadow: '0 2px 4px rgba(0,0,0,0.7)' }}>
           {gameState?.score ?? 0}
         </span>
-        <span style={{ fontSize: '0.9rem', color: '#fff', textShadow: '0 1px 3px rgba(0,0,0,0.5)' }}>
+        <span style={{ fontSize: '1rem', color: '#fff', textShadow: '0 2px 4px rgba(0,0,0,0.7)' }}>
           {formatTime(gameState?.timeRemainingMs ?? durationMs)}
         </span>
       </div>
 
       {/* Motion meter */}
-      <div style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)' }}>
+      <div style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', zIndex: 5 }}>
         <MotionMeter energy={latestInput?.movementEnergy ?? 0} maxEnergy={0.15} />
       </div>
 
       {/* Pause button */}
       <button
         onClick={handlePause}
-        style={{ position: 'absolute', top: 12, right: 12, background: 'rgba(0,0,0,0.3)', color: '#fff', borderRadius: 12, padding: '8px 16px', fontWeight: 600 }}
+        style={{ position: 'absolute', top: 12, right: 12, background: 'rgba(0,0,0,0.5)', color: '#fff', borderRadius: 16, padding: '10px 18px', fontWeight: 700, fontSize: '1.2rem', zIndex: 5 }}
         aria-label="Pause game"
       >
         ⏸
@@ -168,7 +182,7 @@ export function PlayScreen() {
       {feedback && (
         <div
           aria-live="polite"
-          style={{ position: 'absolute', top: '30%', left: '50%', transform: 'translateX(-50%)', background: 'rgba(255,255,255,0.9)', padding: '12px 24px', borderRadius: 16, fontWeight: 700, fontSize: '1.3rem', color: feedback.kind === 'success' ? 'var(--success)' : 'var(--ink)' }}
+          style={{ position: 'absolute', top: '25%', left: '50%', transform: 'translateX(-50%)', background: 'rgba(255,255,255,0.95)', padding: '14px 28px', borderRadius: 20, fontWeight: 700, fontSize: '1.5rem', color: feedback.kind === 'success' ? 'var(--success)' : 'var(--ink)', zIndex: 5, boxShadow: '0 4px 20px rgba(0,0,0,0.2)' }}
         >
           {feedback.message}
         </div>
@@ -176,9 +190,9 @@ export function PlayScreen() {
 
       {/* Pause overlay */}
       {paused && (
-        <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
-          <h2 style={{ color: '#fff', fontSize: '2rem' }}>Paused</h2>
-          <button onClick={handleResume} style={{ padding: '14px 28px', background: 'var(--success)', color: '#fff', borderRadius: 'var(--radius-lg)', fontWeight: 700, fontSize: '1.1rem' }}>
+        <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, zIndex: 10 }}>
+          <h2 style={{ color: '#fff', fontSize: '2.5rem' }}>Paused</h2>
+          <button onClick={handleResume} style={{ padding: '14px 32px', background: 'var(--success)', color: '#fff', borderRadius: 'var(--radius-lg)', fontWeight: 700, fontSize: '1.2rem' }}>
             Resume
           </button>
           <button onClick={handleRestart} style={{ padding: '12px 24px', background: 'var(--accent-row)', color: '#fff', borderRadius: 'var(--radius-md)', fontWeight: 600 }}>

@@ -11,45 +11,34 @@ export function SetupScreen() {
   const [status, setStatus] = useState<'safety' | 'camera' | 'framing' | 'denied'>('safety');
   const [framingConfidence, setFramingConfidence] = useState(0);
   const [framingTimer, setFramingTimer] = useState(0);
-  const videoContainerRef = useRef<HTMLDivElement>(null);
-  const cameraSourceRef = useRef<CameraMotionSource | null>(null);
-  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
 
-  // Create a separate preview video from the same stream (don't steal the source's video)
+  // Connect stream to video element when available
   useEffect(() => {
-    if (status === 'framing' && videoContainerRef.current && cameraSourceRef.current) {
-      const sourceVideo = cameraSourceRef.current.getVideoElement();
-      if (sourceVideo && sourceVideo.srcObject) {
-        const preview = document.createElement('video');
-        preview.srcObject = sourceVideo.srcObject;
-        preview.playsInline = true;
-        preview.muted = true;
-        preview.style.width = '100%';
-        preview.style.height = '100%';
-        preview.style.objectFit = 'cover';
-        preview.style.transform = 'scaleX(-1)';
-        preview.style.borderRadius = '20px';
-        videoContainerRef.current.innerHTML = '';
-        videoContainerRef.current.appendChild(preview);
-        void preview.play();
-        previewVideoRef.current = preview;
-      }
+    if (videoRef.current && stream) {
+      videoRef.current.srcObject = stream;
+      void videoRef.current.play();
     }
     return () => {
-      if (previewVideoRef.current) {
-        previewVideoRef.current.srcObject = null;
-        previewVideoRef.current = null;
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
       }
     };
-  }, [status]);
+  }, [stream, status]);
 
   const startCamera = useCallback(async () => {
     setStatus('camera');
     try {
       const source = new CameraMotionSource();
       await source.start();
-      cameraSourceRef.current = source;
       setMotionSource(source);
+
+      // Get stream for preview
+      const srcVideo = source.getVideoElement();
+      if (srcVideo && srcVideo.srcObject) {
+        setStream(srcVideo.srcObject as MediaStream);
+      }
       setStatus('framing');
 
       let stableTime = 0;
@@ -92,7 +81,7 @@ export function SetupScreen() {
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20, padding: 32, textAlign: 'center' }}>
         <h2 style={{ fontSize: '1.5rem' }}>No camera? No problem!</h2>
         <p style={{ maxWidth: 360, lineHeight: 1.6, opacity: 0.7 }}>
-          You can still play using our demo mode. The games will move on their own so you can see how they work.
+          You can still play using our demo mode.
         </p>
         <BigButton onClick={startDemo}>Play without camera</BigButton>
         <button onClick={startCamera} style={{ opacity: 0.6, marginTop: 8 }}>Try camera again</button>
@@ -104,60 +93,38 @@ export function SetupScreen() {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20, padding: 32, textAlign: 'center' }}>
         <h2 style={{ fontSize: '1.5rem' }}>Stand where we can see you</h2>
-        <div
-          ref={videoContainerRef}
-          style={{
-            width: 300,
-            height: 420,
-            border: framingConfidence > 0.5 ? '4px solid var(--success)' : '3px dashed var(--line)',
-            borderRadius: 'var(--radius-lg)',
-            overflow: 'hidden',
-            position: 'relative',
-            background: '#111',
-            transition: 'border-color 0.3s',
-          }}
-        >
-          {/* Human silhouette overlay — stand inside this shape */}
+        <div style={{
+          width: 300,
+          height: 420,
+          border: framingConfidence > 0.5 ? '4px solid var(--success)' : '3px dashed var(--line)',
+          borderRadius: 'var(--radius-lg)',
+          overflow: 'hidden',
+          position: 'relative',
+          background: '#111',
+          transition: 'border-color 0.3s',
+        }}>
+          {/* Live camera preview */}
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            style={{ width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)' }}
+          />
+          {/* Human silhouette guide */}
           <svg
             viewBox="0 0 200 400"
-            style={{
-              position: 'absolute',
-              inset: 0,
-              width: '100%',
-              height: '100%',
-              zIndex: 2,
-              pointerEvents: 'none',
-              opacity: framingConfidence > 0.5 ? 0.15 : 0.5,
-              transition: 'opacity 0.5s',
-            }}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', zIndex: 2, pointerEvents: 'none', opacity: framingConfidence > 0.5 ? 0.15 : 0.45, transition: 'opacity 0.5s' }}
           >
-            {/* Head */}
-            <circle cx="100" cy="60" r="28" fill="none" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" />
-            {/* Body */}
-            <ellipse cx="100" cy="170" rx="40" ry="70" fill="none" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" />
-            {/* Left arm */}
-            <line x1="60" y1="130" x2="30" y2="200" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" strokeLinecap="round" />
-            {/* Right arm */}
-            <line x1="140" y1="130" x2="170" y2="200" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" strokeLinecap="round" />
-            {/* Left leg */}
-            <line x1="80" y1="235" x2="70" y2="350" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" strokeLinecap="round" />
-            {/* Right leg */}
-            <line x1="120" y1="235" x2="130" y2="350" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" strokeLinecap="round" />
+            <circle cx="100" cy="55" r="26" fill="none" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" />
+            <ellipse cx="100" cy="165" rx="38" ry="68" fill="none" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" />
+            <line x1="62" y1="125" x2="32" y2="200" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" strokeLinecap="round" />
+            <line x1="138" y1="125" x2="168" y2="200" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" strokeLinecap="round" />
+            <line x1="82" y1="230" x2="72" y2="345" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" strokeLinecap="round" />
+            <line x1="118" y1="230" x2="128" y2="345" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" strokeLinecap="round" />
           </svg>
           {framingConfidence > 0.5 && (
-            <div style={{
-              position: 'absolute',
-              bottom: 12,
-              left: '50%',
-              transform: 'translateX(-50%)',
-              background: 'rgba(56, 168, 115, 0.9)',
-              color: '#fff',
-              padding: '6px 16px',
-              borderRadius: 20,
-              fontWeight: 600,
-              fontSize: '0.9rem',
-              zIndex: 3,
-            }}>
+            <div style={{ position: 'absolute', bottom: 12, left: '50%', transform: 'translateX(-50%)', background: 'rgba(56,168,115,0.9)', color: '#fff', padding: '6px 16px', borderRadius: 20, fontWeight: 600, fontSize: '0.9rem', zIndex: 3 }}>
               Great! Hold still... {Math.round(framingTimer / 20)}%
             </div>
           )}
@@ -170,7 +137,6 @@ export function SetupScreen() {
     );
   }
 
-  // Camera permission request
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20, padding: 32, textAlign: 'center' }}>
       <h2 style={{ fontSize: '1.5rem' }}>Ready to move?</h2>

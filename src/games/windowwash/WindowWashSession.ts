@@ -120,8 +120,11 @@ export class WindowWashSession implements GameSession {
   }
 
   render(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-    if (!this.cameraActive) {
-      // Background scene (revealed) — only in non-camera mode
+    // In camera mode: clear canvas so video shows through cleaned areas
+    // In non-camera mode: draw a background scene
+    if (this.cameraActive) {
+      ctx.clearRect(0, 0, width, height);
+    } else {
       const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
       bgGrad.addColorStop(0, '#87CEEB');
       bgGrad.addColorStop(1, '#98FB98');

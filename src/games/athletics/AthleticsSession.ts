@@ -160,9 +160,7 @@ export class AthleticsSession implements GameSession {
 
   render(ctx: CanvasRenderingContext2D, width: number, height: number): void {
     if (this.cameraActive) {
-      // Light overlay so game elements are visible on camera
-      ctx.fillStyle = 'rgba(79, 195, 247, 0.15)';
-      ctx.fillRect(0, 0, width, height);
+      ctx.clearRect(0, 0, width, height);
     } else {
       // Stadium background
       const bgGrad = ctx.createLinearGradient(0, 0, 0, height);

@@ -139,8 +139,7 @@ export class GoalieSession implements GameSession {
 
   render(ctx: CanvasRenderingContext2D, width: number, height: number): void {
     if (this.cameraActive) {
-      ctx.fillStyle = 'rgba(46, 125, 50, 0.3)';
-      ctx.fillRect(0, 0, width, height);
+      ctx.clearRect(0, 0, width, height);
     } else {
       const fieldGrad = ctx.createLinearGradient(0, 0, 0, height);
       fieldGrad.addColorStop(0, '#43A047');
