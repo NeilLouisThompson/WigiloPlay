@@ -1,6 +1,10 @@
 import type { MotionInput } from '../../tracking/types';
 import type { GameSession, GameSessionConfig, GameState, FeedbackEvent, ScoreEvent } from '../../engine/GameDefinition';
 import { WINDOW_WASH_CONFIG } from './windowWashConfig';
+import { loadSprite, drawSprite } from '../../engine/SpriteLoader';
+
+const octopusImg = loadSprite('/wigiloplay/characters/octopus-washer.png');
+const duckImg = loadSprite('/wigiloplay/characters/rubber-duck.png');
 
 export class WindowWashSession implements GameSession {
   private config: GameSessionConfig;
@@ -190,6 +194,11 @@ export class WindowWashSession implements GameSession {
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
+
+    // Character sprites
+    const bob = Math.sin(this.elapsedMs * 0.003) * 5;
+    drawSprite(ctx, octopusImg, width * 0.5, height * 0.85 + bob, 100, 100);
+    drawSprite(ctx, duckImg, width * 0.85, height * 0.8 + Math.sin(this.elapsedMs * 0.004) * 4, 65, 65);
 
     // Coverage HUD
     const coverage = this.computeCoverage();

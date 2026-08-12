@@ -3,6 +3,10 @@ import type { GameSession, GameSessionConfig, GameState, FeedbackEvent, ScoreEve
 import { ATHLETICS_CONFIG, ATHLETICS_DIFFICULTY } from './athleticsConfig';
 import type { AthleticsChallenge } from './athleticsConfig';
 import { getSuccessMessage } from '../../scoring/feedback';
+import { loadSprite, drawSprite } from '../../engine/SpriteLoader';
+
+const kangarooImg = loadSprite('/wigiloplay/characters/kangaroo-jumper.png');
+const bunnyImg = loadSprite('/wigiloplay/characters/bunny-medal.png');
 
 export class AthleticsSession implements GameSession {
   private config: GameSessionConfig;
@@ -237,6 +241,11 @@ export class AthleticsSession implements GameSession {
         break;
       }
     }
+
+    // Character sprites
+    const jumpBob = this.currentChallenge === 'jump' ? Math.abs(Math.sin(this.elapsedMs * 0.006)) * -20 : 0;
+    drawSprite(ctx, kangarooImg, width * 0.25, height * 0.7 + jumpBob, 100, 100);
+    drawSprite(ctx, bunnyImg, width * 0.75, height * 0.7 + Math.sin(this.elapsedMs * 0.004) * 4, 90, 90);
 
     // Action confirmation flash
     if (this.actionDetected) {

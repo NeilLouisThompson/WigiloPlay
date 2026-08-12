@@ -2,6 +2,10 @@ import type { MotionInput } from '../../tracking/types';
 import type { GameSession, GameSessionConfig, GameState, FeedbackEvent, ScoreEvent } from '../../engine/GameDefinition';
 import { GOALIE_CONFIG, GOALIE_DIFFICULTY } from './goalieConfig';
 import { getSuccessMessage, getEncourageMessage } from '../../scoring/feedback';
+import { loadSprite, drawSprite } from '../../engine/SpriteLoader';
+
+const penguinImg = loadSprite('/wigiloplay/characters/penguin-goalie.png');
+const foxImg = loadSprite('/wigiloplay/characters/fox-striker.png');
 
 interface Ball {
   lane: number;
@@ -214,65 +218,14 @@ export class GoalieSession implements GameSession {
       ctx.fill();
     }
 
-    // PENGUIN goalie character
+    // PENGUIN goalie sprite
     const pgX = this.goalieX * width;
     const pgY = goalBottom - 10;
-    const pgScale = 1.2;
+    const bobble = Math.sin(this.elapsedMs * 0.005) * 3;
+    drawSprite(ctx, penguinImg, pgX, pgY - 60 + bobble, 110, 110);
 
-    // Body
-    ctx.beginPath();
-    ctx.ellipse(pgX, pgY - 25 * pgScale, 20 * pgScale, 30 * pgScale, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#1A1A2E';
-    ctx.fill();
-    // White belly
-    ctx.beginPath();
-    ctx.ellipse(pgX, pgY - 20 * pgScale, 14 * pgScale, 22 * pgScale, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fill();
-    // Head
-    ctx.beginPath();
-    ctx.arc(pgX, pgY - 55 * pgScale, 15 * pgScale, 0, Math.PI * 2);
-    ctx.fillStyle = '#1A1A2E';
-    ctx.fill();
-    // Eyes
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.arc(pgX - 5 * pgScale, pgY - 58 * pgScale, 5 * pgScale, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(pgX + 5 * pgScale, pgY - 58 * pgScale, 5 * pgScale, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#000';
-    ctx.beginPath();
-    ctx.arc(pgX - 4 * pgScale, pgY - 58 * pgScale, 2.5 * pgScale, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(pgX + 6 * pgScale, pgY - 58 * pgScale, 2.5 * pgScale, 0, Math.PI * 2);
-    ctx.fill();
-    // Beak
-    ctx.beginPath();
-    ctx.moveTo(pgX, pgY - 52 * pgScale);
-    ctx.lineTo(pgX - 5 * pgScale, pgY - 47 * pgScale);
-    ctx.lineTo(pgX + 5 * pgScale, pgY - 47 * pgScale);
-    ctx.closePath();
-    ctx.fillStyle = '#FF8F00';
-    ctx.fill();
-    // Flippers (arms out)
-    ctx.fillStyle = '#1A1A2E';
-    ctx.beginPath();
-    ctx.ellipse(pgX - 22 * pgScale, pgY - 30 * pgScale, 8 * pgScale, 18 * pgScale, -0.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(pgX + 22 * pgScale, pgY - 30 * pgScale, 8 * pgScale, 18 * pgScale, 0.3, 0, Math.PI * 2);
-    ctx.fill();
-    // Gloves
-    ctx.fillStyle = '#FFC107';
-    ctx.beginPath();
-    ctx.arc(pgX - 28 * pgScale, pgY - 35 * pgScale, 7 * pgScale, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(pgX + 28 * pgScale, pgY - 35 * pgScale, 7 * pgScale, 0, Math.PI * 2);
-    ctx.fill();
+    // Fox striker in corner
+    drawSprite(ctx, foxImg, width - 60, 60 + Math.sin(this.elapsedMs * 0.003) * 5, 80, 80);
 
     // Save flash
     if (this.state.lastFeedback?.kind === 'success') {

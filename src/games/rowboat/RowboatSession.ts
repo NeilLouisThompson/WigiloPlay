@@ -2,6 +2,10 @@ import type { MotionInput } from '../../tracking/types';
 import type { GameSession, GameSessionConfig, GameState, FeedbackEvent, ScoreEvent } from '../../engine/GameDefinition';
 import { DIFFICULTY_PARAMS, ROWBOAT_CONFIG } from './rowboatConfig';
 import { getSuccessMessage, getEncourageMessage } from '../../scoring/feedback';
+import { loadSprite, drawSprite } from '../../engine/SpriteLoader';
+
+const duckImg = loadSprite('/wigiloplay/characters/duck-captain.png');
+const turtleImg = loadSprite('/wigiloplay/characters/turtle-mate.png');
 
 interface Star {
   distance: number;
@@ -243,48 +247,10 @@ export class RowboatSession implements GameSession {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Otter in the boat
-    const otterX = boatX;
-    const otterY = boatY - 20;
-    // Body
-    ctx.beginPath();
-    ctx.ellipse(otterX, otterY + 8, 16, 20, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#795548';
-    ctx.fill();
-    // Belly
-    ctx.beginPath();
-    ctx.ellipse(otterX, otterY + 12, 10, 14, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#D7CCC8';
-    ctx.fill();
-    // Head
-    ctx.beginPath();
-    ctx.arc(otterX, otterY - 10, 14, 0, Math.PI * 2);
-    ctx.fillStyle = '#795548';
-    ctx.fill();
-    // Face
-    ctx.beginPath();
-    ctx.ellipse(otterX, otterY - 7, 9, 8, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#BCAAA4';
-    ctx.fill();
-    // Eyes
-    ctx.fillStyle = '#1B0000';
-    ctx.beginPath();
-    ctx.arc(otterX - 4, otterY - 12, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(otterX + 4, otterY - 12, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-    // Nose
-    ctx.beginPath();
-    ctx.ellipse(otterX, otterY - 6, 3, 2, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#3E2723';
-    ctx.fill();
-    // Smile
-    ctx.beginPath();
-    ctx.arc(otterX, otterY - 3, 4, 0.1, Math.PI - 0.1);
-    ctx.strokeStyle = '#3E2723';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    // Character sprites in the boat
+    const bobOffset = Math.sin(this.elapsedMs * 0.003) * 3;
+    drawSprite(ctx, duckImg, boatX - 15, boatY - 45 + bobOffset, 70, 70);
+    drawSprite(ctx, turtleImg, boatX + 20, boatY - 35 + bobOffset, 55, 55);
 
     // Oars
     const oarAngle = this.rising ? -0.35 : 0.35;
