@@ -183,16 +183,37 @@ export class GameLoop {
   }
 
   private drawDebug(ctx: CanvasRenderingContext2D, w: number, h: number, input: MotionInput): void {
-    // Show what the motion detector sees — top-left corner preview
-    if (this.diffCanvas) {
-      ctx.drawImage(this.diffCanvas, 8, 8, 160, 120);
-      ctx.strokeStyle = '#0f0';
+    // TEST: draw the actual video element directly onto game canvas
+    if (this.videoEl && this.videoEl.readyState >= 2) {
+      ctx.save();
+      ctx.translate(8 + 160, 8);
+      ctx.scale(-1, 1);
+      ctx.drawImage(this.videoEl, 0, 0, 160, 120);
+      ctx.restore();
+      ctx.strokeStyle = 'red';
       ctx.lineWidth = 2;
       ctx.strokeRect(8, 8, 160, 120);
+      ctx.fillStyle = 'red';
+      ctx.font = '10px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`VIDEO (rs=${this.videoEl.readyState}, ${this.videoEl.videoWidth}x${this.videoEl.videoHeight})`, 12, 22);
+    } else {
+      ctx.fillStyle = 'red';
+      ctx.font = '12px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`NO VIDEO: ${this.videoEl ? `rs=${this.videoEl.readyState}` : 'null'}`, 12, 40);
+    }
+
+    // Show offscreen diff canvas
+    if (this.diffCanvas) {
+      ctx.drawImage(this.diffCanvas, 8, 140, 160, 120);
+      ctx.strokeStyle = '#0f0';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(8, 140, 160, 120);
       ctx.fillStyle = '#0f0';
       ctx.font = '10px monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('MOTION SEES:', 12, 22);
+      ctx.fillText('OFFSCREEN COPY:', 12, 156);
     }
 
     ctx.fillStyle = 'rgba(0,0,0,0.7)';
@@ -224,7 +245,6 @@ export class GameLoop {
       ctx.lineWidth = 3;
       ctx.stroke();
     }
-    // Body center
     ctx.beginPath();
     ctx.arc(input.bodyCenter.x * w, input.bodyCenter.y * h, 12, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(56, 168, 115, 0.6)';
