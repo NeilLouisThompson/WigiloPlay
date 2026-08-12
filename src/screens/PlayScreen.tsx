@@ -148,7 +148,7 @@ export function PlayScreen() {
           height: '100%',
           objectFit: 'cover',
           transform: 'scaleX(-1)',
-          display: showVideo ? 'block' : 'none',
+          opacity: showVideo ? 1 : 0,
         }}
       />
 

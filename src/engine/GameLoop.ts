@@ -2,7 +2,7 @@ import type { MotionInput, Vector2, PoseLandmarks } from '../tracking/types';
 import type { GameSession } from './GameDefinition';
 
 const MAX_DELTA = 50;
-const DIFF_THRESH = 40;
+const DIFF_THRESH = 20;
 
 export class GameLoop {
   private animId = 0;
@@ -144,9 +144,9 @@ export class GameLoop {
 
     this.prevPixels.set(px);
 
-    const body: Vector2 = sc > 5 ? { x: sx/sc, y: sy/sc } : this.prevBody;
-    const left: Vector2 = lc > 3 ? { x: lx/lc, y: ly/lc } : this.prevLeft;
-    const right: Vector2 = rc > 3 ? { x: rx/rc, y: ry/rc } : this.prevRight;
+    const body: Vector2 = sc > 2 ? { x: sx/sc, y: sy/sc } : this.prevBody;
+    const left: Vector2 = lc > 1 ? { x: lx/lc, y: ly/lc } : this.prevLeft;
+    const right: Vector2 = rc > 1 ? { x: rx/rc, y: ry/rc } : this.prevRight;
     const energy = sc / ((this.DW/2) * (this.DH/2));
 
     const landmarks: PoseLandmarks = {
@@ -183,6 +183,18 @@ export class GameLoop {
   }
 
   private drawDebug(ctx: CanvasRenderingContext2D, w: number, h: number, input: MotionInput): void {
+    // Show what the motion detector sees — top-left corner preview
+    if (this.diffCanvas) {
+      ctx.drawImage(this.diffCanvas, 8, 8, 160, 120);
+      ctx.strokeStyle = '#0f0';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(8, 8, 160, 120);
+      ctx.fillStyle = '#0f0';
+      ctx.font = '10px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('MOTION SEES:', 12, 22);
+    }
+
     ctx.fillStyle = 'rgba(0,0,0,0.7)';
     ctx.fillRect(w - 260, h - 55, 250, 45);
     ctx.fillStyle = '#0f0';
