@@ -195,10 +195,10 @@ export class WindowWashSession implements GameSession {
       ctx.stroke();
     }
 
-    // Character sprites
-    const bob = Math.sin(this.elapsedMs * 0.003) * 5;
-    drawSprite(ctx, octopusImg, width * 0.5, height * 0.85 + bob, 100, 100);
-    drawSprite(ctx, duckImg, width * 0.85, height * 0.8 + Math.sin(this.elapsedMs * 0.004) * 4, 65, 65);
+    // Character sprites — bottom corners, large and bouncy
+    const bob = Math.sin(this.elapsedMs * 0.003) * 6;
+    drawSprite(ctx, octopusImg, width * 0.15, height * 0.82 + bob, 140, 140);
+    drawSprite(ctx, duckImg, width * 0.88, height * 0.82 + Math.sin(this.elapsedMs * 0.004 + 1) * 5, 100, 100);
 
     // Coverage HUD
     const coverage = this.computeCoverage();

@@ -114,7 +114,7 @@ export class CameraMotionSource implements MotionInputSource {
         const idx = Number(idxStr);
         if (pose[idx]) {
           landmarks[name] = {
-            x: pose[idx].x,
+            x: 1 - pose[idx].x, // mirror to match the flipped video display
             y: pose[idx].y,
             z: pose[idx].z,
             visibility: pose[idx].visibility,

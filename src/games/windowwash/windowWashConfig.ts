@@ -1,11 +1,11 @@
 import type { Difficulty } from '../../engine/GameDefinition';
 
 export const WINDOW_WASH_CONFIG = {
-  gridCols: 24,
-  gridRows: 16,
+  gridCols: 40,
+  gridRows: 24,
   pointsPerCell: 1,
   completionThreshold: 0.88,
-  brushRadius: 4,
+  brushRadius: 5,
 };
 
 export const WASH_DIFFICULTY: Record<Difficulty, { speed: number; tolerance: number; threshold: number }> = {
