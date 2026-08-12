@@ -2,10 +2,6 @@ import type { MotionInput } from '../../tracking/types';
 import type { GameSession, GameSessionConfig, GameState, FeedbackEvent, ScoreEvent } from '../../engine/GameDefinition';
 import { GOALIE_CONFIG, GOALIE_DIFFICULTY } from './goalieConfig';
 import { getSuccessMessage, getEncourageMessage } from '../../scoring/feedback';
-import { loadSprite, drawSprite } from '../../engine/SpriteLoader';
-
-const penguinImg = loadSprite('/wigiloplay/characters/penguin-goalie.png');
-const foxImg = loadSprite('/wigiloplay/characters/fox-striker.png');
 
 interface Ball {
   lane: number;
@@ -218,14 +214,55 @@ export class GoalieSession implements GameSession {
       ctx.fill();
     }
 
-    // PENGUIN goalie sprite
+    // Penguin goalie follows body position
     const pgX = this.goalieX * width;
     const pgY = goalBottom - 10;
-    const bobble = Math.sin(this.elapsedMs * 0.005) * 3;
-    drawSprite(ctx, penguinImg, pgX, pgY - 60 + bobble, 110, 110);
-
-    // Fox striker in corner
-    drawSprite(ctx, foxImg, width - 60, 60 + Math.sin(this.elapsedMs * 0.003) * 5, 80, 80);
+    const bob = Math.sin(this.elapsedMs * 0.005) * 3;
+    // Body
+    ctx.fillStyle = '#1A1A2E';
+    ctx.beginPath();
+    ctx.ellipse(pgX, pgY - 30 + bob, 22, 32, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFF';
+    ctx.beginPath();
+    ctx.ellipse(pgX, pgY - 25 + bob, 15, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Head
+    ctx.fillStyle = '#1A1A2E';
+    ctx.beginPath();
+    ctx.arc(pgX, pgY - 60 + bob, 16, 0, Math.PI * 2);
+    ctx.fill();
+    // Eyes
+    ctx.fillStyle = '#FFF';
+    ctx.beginPath();
+    ctx.arc(pgX - 6, pgY - 62 + bob, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(pgX + 6, pgY - 62 + bob, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(pgX - 5, pgY - 62 + bob, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(pgX + 7, pgY - 62 + bob, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    // Beak
+    ctx.fillStyle = '#FF8F00';
+    ctx.beginPath();
+    ctx.moveTo(pgX, pgY - 56 + bob);
+    ctx.lineTo(pgX - 5, pgY - 50 + bob);
+    ctx.lineTo(pgX + 5, pgY - 50 + bob);
+    ctx.closePath();
+    ctx.fill();
+    // Gloves
+    ctx.fillStyle = '#E53935';
+    ctx.beginPath();
+    ctx.arc(pgX - 30, pgY - 38 + bob, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(pgX + 30, pgY - 38 + bob, 8, 0, Math.PI * 2);
+    ctx.fill();
 
     // Save flash
     if (this.state.lastFeedback?.kind === 'success') {

@@ -2,10 +2,6 @@ import type { MotionInput } from '../../tracking/types';
 import type { GameSession, GameSessionConfig, GameState, FeedbackEvent, ScoreEvent } from '../../engine/GameDefinition';
 import { DIFFICULTY_PARAMS, ROWBOAT_CONFIG } from './rowboatConfig';
 import { getSuccessMessage, getEncourageMessage } from '../../scoring/feedback';
-import { loadSprite, drawSprite } from '../../engine/SpriteLoader';
-
-const duckImg = loadSprite('/wigiloplay/characters/duck-captain.png');
-const turtleImg = loadSprite('/wigiloplay/characters/turtle-mate.png');
 
 interface Star {
   distance: number;
@@ -247,10 +243,29 @@ export class RowboatSession implements GameSession {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Character sprites in the boat
+    // Characters bob in the boat
     const bobOffset = Math.sin(this.elapsedMs * 0.003) * 3;
-    drawSprite(ctx, duckImg, boatX - 15, boatY - 45 + bobOffset, 70, 70);
-    drawSprite(ctx, turtleImg, boatX + 20, boatY - 35 + bobOffset, 55, 55);
+    // Duck
+    const duckX = boatX - 12;
+    const duckY = boatY - 30 + bobOffset;
+    ctx.fillStyle = '#FFD54F';
+    ctx.beginPath();
+    ctx.ellipse(duckX, duckY + 5, 14, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(duckX, duckY - 10, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FF8F00';
+    ctx.beginPath();
+    ctx.ellipse(duckX, duckY - 6, 5, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#333';
+    ctx.beginPath();
+    ctx.arc(duckX - 4, duckY - 12, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(duckX + 4, duckY - 12, 2, 0, Math.PI * 2);
+    ctx.fill();
 
     // Oars
     const oarAngle = this.rising ? -0.35 : 0.35;

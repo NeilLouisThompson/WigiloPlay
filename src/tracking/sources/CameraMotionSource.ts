@@ -95,35 +95,46 @@ export class CameraMotionSource implements MotionInputSource {
 
   private tick = (): void => {
     if (!this.running || !this.video || !this.poseLandmarker) return;
+
+    // Keep video alive — re-play if it gets paused
+    if (this.video.paused) {
+      void this.video.play();
+    }
+
     const timestamp = performance.now();
     const deltaMs = timestamp - this.prevTimestamp;
-
-    // reason: poseLandmarker API returns untyped result structure
-    const landmarker = this.poseLandmarker as { detectForVideo(video: HTMLVideoElement, timestamp: number): { landmarks: Array<Array<{ x: number; y: number; z: number; visibility: number }>> } };
-    const result = landmarker.detectForVideo(this.video, timestamp);
 
     let landmarks: PoseLandmarks = {};
     let confidence = 0;
 
-    if (result.landmarks && result.landmarks.length > 0) {
-      const pose = result.landmarks[0];
-      let visibilitySum = 0;
-      let visibilityCount = 0;
+    try {
+      // reason: poseLandmarker API returns untyped result structure
+      const landmarker = this.poseLandmarker as { detectForVideo(video: HTMLVideoElement, timestamp: number): { landmarks: Array<Array<{ x: number; y: number; z: number; visibility: number }>> } };
+      const result = landmarker.detectForVideo(this.video, timestamp);
 
-      for (const [idxStr, name] of Object.entries(LANDMARK_MAP)) {
-        const idx = Number(idxStr);
-        if (pose[idx]) {
-          landmarks[name] = {
-            x: 1 - pose[idx].x, // mirror to match the flipped video display
-            y: pose[idx].y,
-            z: pose[idx].z,
-            visibility: pose[idx].visibility,
-          };
-          visibilitySum += pose[idx].visibility;
-          visibilityCount++;
+      if (result.landmarks && result.landmarks.length > 0) {
+        const pose = result.landmarks[0];
+        let visibilitySum = 0;
+        let visibilityCount = 0;
+
+        for (const [idxStr, name] of Object.entries(LANDMARK_MAP)) {
+          const idx = Number(idxStr);
+          if (pose[idx]) {
+            landmarks[name] = {
+              x: 1 - pose[idx].x, // mirror to match the flipped video display
+              y: pose[idx].y,
+              z: pose[idx].z,
+              visibility: pose[idx].visibility,
+            };
+            visibilitySum += pose[idx].visibility;
+            visibilityCount++;
+          }
         }
+        confidence = visibilityCount > 0 ? visibilitySum / visibilityCount : 0;
       }
-      confidence = visibilityCount > 0 ? visibilitySum / visibilityCount : 0;
+    } catch {
+      // Detection failed this frame — use previous landmarks, keep loop alive
+      landmarks = { ...this.prevLandmarks };
     }
 
     const bodyCenter = smoothVector(this.prevBodyCenter, computeBodyCenter(landmarks), SMOOTHING_FACTOR);
