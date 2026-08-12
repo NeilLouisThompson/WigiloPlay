@@ -1,8 +1,9 @@
 import type { MotionInput, Vector2, PoseLandmarks } from '../types';
 import type { MotionInputSource } from './MotionInputSource';
 
-const DIFF_THRESHOLD = 30;
-const DOWNSAMPLE = 4; // process every Nth pixel for speed
+const DIFF_THRESHOLD = 15;
+const DOWNSAMPLE = 8; // process every Nth pixel for speed
+const DETECT_INTERVAL_MS = 50; // run detection at ~20fps, not 60
 
 export class FrameDiffMotionSource implements MotionInputSource {
   readonly kind = 'camera' as const;
@@ -15,6 +16,8 @@ export class FrameDiffMotionSource implements MotionInputSource {
   private running = false;
   private animId = 0;
   private prevTimestamp = 0;
+  private lastDetectTime = 0;
+  private frameCount = 0;
   private prevBodyCenter: Vector2 = { x: 0.5, y: 0.5 };
   private prevLeftHand: Vector2 = { x: 0.3, y: 0.5 };
   private prevRightHand: Vector2 = { x: 0.7, y: 0.5 };
@@ -77,11 +80,20 @@ export class FrameDiffMotionSource implements MotionInputSource {
       return;
     }
 
+    const now = performance.now();
+
+    // Throttle detection to ~20fps to avoid stutter
+    if (now - this.lastDetectTime < DETECT_INTERVAL_MS) {
+      this.animId = requestAnimationFrame(this.tick);
+      return;
+    }
+    this.lastDetectTime = now;
+    this.frameCount++;
+
     const w = this.canvas.width;
     const h = this.canvas.height;
-    const timestamp = performance.now();
-    const deltaMs = timestamp - this.prevTimestamp;
-    this.prevTimestamp = timestamp;
+    const deltaMs = now - this.prevTimestamp;
+    this.prevTimestamp = now;
 
     // Draw current frame (mirrored)
     this.ctx.save();
@@ -92,7 +104,8 @@ export class FrameDiffMotionSource implements MotionInputSource {
 
     const currentFrame = this.ctx.getImageData(0, 0, w, h);
 
-    if (!this.prevFrame) {
+    // Skip warmup frames while camera auto-adjusts
+    if (!this.prevFrame || this.frameCount < 10) {
       this.prevFrame = currentFrame;
       this.animId = requestAnimationFrame(this.tick);
       return;
@@ -192,7 +205,7 @@ export class FrameDiffMotionSource implements MotionInputSource {
       : { x: 0, y: 0 };
 
     const input: MotionInput = {
-      timestamp,
+      timestamp: now,
       landmarks,
       bodyCenter,
       bodyVelocity,
