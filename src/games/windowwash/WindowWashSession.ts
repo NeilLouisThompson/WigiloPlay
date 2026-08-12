@@ -1,7 +1,6 @@
 import type { MotionInput } from '../../tracking/types';
 import type { GameSession, GameSessionConfig, GameState, FeedbackEvent, ScoreEvent } from '../../engine/GameDefinition';
 import { WINDOW_WASH_CONFIG } from './windowWashConfig';
-import { getSuccessMessage } from '../../scoring/feedback';
 
 export class WindowWashSession implements GameSession {
   private config: GameSessionConfig;
@@ -11,6 +10,8 @@ export class WindowWashSession implements GameSession {
   private elapsedMs = 0;
   private windowsCompleted = 0;
   private recentlyCleaned: Array<{ col: number; row: number; time: number }> = [];
+  private fogCanvas: OffscreenCanvas | null = null;
+  private fogCtx: OffscreenCanvasRenderingContext2D | null = null;
 
   constructor(config: GameSessionConfig) {
     this.config = config;
@@ -120,8 +121,6 @@ export class WindowWashSession implements GameSession {
   }
 
   render(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-    // In camera mode: clear canvas so video shows through cleaned areas
-    // In non-camera mode: draw a background scene
     if (this.cameraActive) {
       ctx.clearRect(0, 0, width, height);
     } else {
@@ -130,52 +129,101 @@ export class WindowWashSession implements GameSession {
       bgGrad.addColorStop(1, '#98FB98');
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, width, height);
-
-      ctx.beginPath();
-      ctx.arc(width * 0.8, height * 0.15, 25, 0, Math.PI * 2);
-      ctx.fillStyle = '#FFD93D';
-      ctx.fill();
     }
 
-    // Fog overlay — thicker when camera is active (reveals you underneath!)
+    // Use offscreen canvas for fog with smooth reveals
+    if (!this.fogCanvas || this.fogCanvas.width !== width || this.fogCanvas.height !== height) {
+      this.fogCanvas = new OffscreenCanvas(width, height);
+      this.fogCtx = this.fogCanvas.getContext('2d');
+    }
+    const fogCtx = this.fogCtx!;
+
+    // Draw full fog
+    fogCtx.clearRect(0, 0, width, height);
+    fogCtx.fillStyle = this.cameraActive ? 'rgba(180, 210, 230, 0.95)' : 'rgba(200, 220, 235, 0.92)';
+    fogCtx.fillRect(0, 0, width, height);
+
+    // Add condensation texture
+    fogCtx.fillStyle = 'rgba(255,255,255,0.03)';
+    for (let i = 0; i < 40; i++) {
+      const x = (i * 97) % width;
+      const y = (i * 53) % height;
+      fogCtx.beginPath();
+      fogCtx.arc(x, y, 20 + (i % 5) * 8, 0, Math.PI * 2);
+      fogCtx.fill();
+    }
+
+    // Punch smooth circular holes where cleaned
+    fogCtx.globalCompositeOperation = 'destination-out';
     const cellW = width / WINDOW_WASH_CONFIG.gridCols;
     const cellH = height / WINDOW_WASH_CONFIG.gridRows;
-    const fogOpacity = this.cameraActive ? 0.92 : 0.85;
 
     for (let r = 0; r < WINDOW_WASH_CONFIG.gridRows; r++) {
       for (let c = 0; c < WINDOW_WASH_CONFIG.gridCols; c++) {
-        if (this.grid[r][c] === 0) {
-          ctx.fillStyle = this.cameraActive
-            ? `rgba(180, 210, 230, ${fogOpacity})`
-            : `rgba(200, 220, 230, ${fogOpacity})`;
-          ctx.fillRect(c * cellW, r * cellH, cellW, cellH);
+        if (this.grid[r][c] === 1) {
+          const cx = (c + 0.5) * cellW;
+          const cy = (r + 0.5) * cellH;
+          const radius = Math.max(cellW, cellH) * 0.75;
+          const grad = fogCtx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+          grad.addColorStop(0, 'rgba(0,0,0,1)');
+          grad.addColorStop(0.8, 'rgba(0,0,0,0.9)');
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          fogCtx.fillStyle = grad;
+          fogCtx.beginPath();
+          fogCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+          fogCtx.fill();
         }
       }
     }
+    fogCtx.globalCompositeOperation = 'source-over';
 
-    // Sparkle effects on recently cleaned cells
-    for (const spark of this.recentlyCleaned) {
+    // Draw fog layer onto main canvas
+    ctx.drawImage(this.fogCanvas, 0, 0);
+
+    // Floating bubbles only at recent clean positions (not all cells)
+    const now = this.elapsedMs;
+    let bubbleCount = 0;
+    for (let i = this.recentlyCleaned.length - 1; i >= 0 && bubbleCount < 8; i--) {
+      const spark = this.recentlyCleaned[i];
+      const age = (now - spark.time) / 1000;
+      if (age >= 1) continue;
+      bubbleCount++;
       const cx = (spark.col + 0.5) * cellW;
       const cy = (spark.row + 0.5) * cellH;
-      const age = (this.elapsedMs - spark.time) / 500;
-      const alpha = 1 - age;
+      const alpha = (1 - age) * 0.5;
+      const size = 5 + age * 15;
+      const drift = Math.sin(age * 4 + spark.col) * 8;
       ctx.beginPath();
-      ctx.arc(cx, cy, 8 * (1 + age), 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.6})`;
-      ctx.fill();
+      ctx.arc(cx + drift, cy - age * 40, size, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
     }
 
-    // Coverage text
+    // Coverage HUD
     const coverage = this.computeCoverage();
-    ctx.fillStyle = '#16323f';
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.beginPath();
+    ctx.roundRect(10, 10, 145, 36, 14);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
     ctx.font = 'bold 16px system-ui';
     ctx.textAlign = 'left';
-    ctx.fillText(`${Math.round(coverage * 100)}% clean`, 12, 24);
+    ctx.fillText(`${Math.round(coverage * 100)}% clean ✨`, 22, 34);
 
-    if (coverage < 0.3 && this.elapsedMs > 3000) {
+    if (coverage < 0.05 && this.elapsedMs > 2500) {
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 24px system-ui';
       ctx.textAlign = 'center';
-      ctx.fillText(getSuccessMessage(), width / 2, height / 2);
+      ctx.shadowColor = 'rgba(0,0,0,0.5)';
+      ctx.shadowBlur = 4;
+      ctx.fillText('Wave your hands to wipe! 🧽', width / 2, height / 2);
+      ctx.shadowBlur = 0;
     }
+  }
+
+  private hasAdjacentDirty(_row: number, _col: number): boolean {
+    return false;
   }
 
   getState(): GameState {
