@@ -57,18 +57,20 @@ export class WindowWashSession implements GameSession {
       return;
     }
 
-    // Convert wrist positions to grid coordinates
+    // Convert wrist positions to grid coordinates and clear with circular brush
     const wrists = [input.leftWrist, input.rightWrist].filter(Boolean);
+    const radius = WINDOW_WASH_CONFIG.brushRadius;
     for (const wrist of wrists) {
       if (!wrist) continue;
       const col = Math.floor(wrist.x * WINDOW_WASH_CONFIG.gridCols);
       const row = Math.floor(wrist.y * WINDOW_WASH_CONFIG.gridRows);
-      this.cleanCell(col, row);
-      // Clean neighbours
-      this.cleanCell(col - 1, row);
-      this.cleanCell(col + 1, row);
-      this.cleanCell(col, row - 1);
-      this.cleanCell(col, row + 1);
+      for (let dr = -radius; dr <= radius; dr++) {
+        for (let dc = -radius; dc <= radius; dc++) {
+          if (dr * dr + dc * dc <= radius * radius) {
+            this.cleanCell(col + dc, row + dr);
+          }
+        }
+      }
     }
 
     // Compute coverage

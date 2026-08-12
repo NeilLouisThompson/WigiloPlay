@@ -71,7 +71,11 @@ export function PlayScreen() {
     // If camera source, pipe the video into the game loop as background
     if (source.kind === 'camera') {
       const camSource = source as import('../tracking/sources/CameraMotionSource').CameraMotionSource;
-      loop.setVideo(camSource.getVideoElement());
+      const video = camSource.getVideoElement();
+      if (video && video.paused) {
+        void video.play();
+      }
+      loop.setVideo(video);
     }
 
     session.start();
