@@ -7,7 +7,7 @@ import { setupCanvas } from '../engine/Renderer';
 import { MotionMeter } from '../components/MotionMeter';
 import { formatTime } from '../utils/time';
 import { DemoMotionSource } from '../tracking/sources/DemoMotionSource';
-import type { CameraMotionSource } from '../tracking/sources/CameraMotionSource';
+import type { FrameDiffMotionSource } from '../tracking/sources/FrameDiffMotionSource';
 import type { GameSession, GameState, FeedbackEvent } from '../engine/GameDefinition';
 import type { MotionInput } from '../tracking/types';
 
@@ -44,10 +44,10 @@ export function PlayScreen() {
 
     // Wire live video element for camera mode
     if (isCameraActive && videoRef.current) {
-      const camSource = source as CameraMotionSource;
-      const srcVideo = camSource.getVideoElement();
-      if (srcVideo && srcVideo.srcObject) {
-        videoRef.current.srcObject = srcVideo.srcObject;
+      const camSource = source as FrameDiffMotionSource;
+      const srcStream = camSource.getStream();
+      if (srcStream) {
+        videoRef.current.srcObject = srcStream;
         void videoRef.current.play();
         setShowVideo(true);
       }

@@ -48,7 +48,7 @@ describe('GameLoop', () => {
     // The loop uses performance.now() internally, but we can test the clamping
     // by checking that no update receives deltaMs > 50
     const canvas = {
-      getContext: () => ({ scale: () => {} }),
+      getContext: () => ({ scale: () => {}, fillRect: () => {}, fillText: () => {}, beginPath: () => {}, arc: () => {}, fill: () => {}, stroke: () => {} }),
       getBoundingClientRect: () => ({ width: 800, height: 600 }),
       width: 800,
       height: 600,

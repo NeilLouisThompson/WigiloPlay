@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useGame, DemoMotionSource } from '../app/GameProvider';
-import { CameraMotionSource } from '../tracking/sources/CameraMotionSource';
+import { FrameDiffMotionSource } from '../tracking/sources/FrameDiffMotionSource';
 import { SafetyNotice } from '../components/SafetyNotice';
 import { BigButton } from '../components/BigButton';
 
@@ -30,14 +30,13 @@ export function SetupScreen() {
   const startCamera = useCallback(async () => {
     setStatus('camera');
     try {
-      const source = new CameraMotionSource();
+      const source = new FrameDiffMotionSource();
       await source.start();
       setMotionSource(source);
 
-      // Get stream for preview
-      const srcVideo = source.getVideoElement();
-      if (srcVideo && srcVideo.srcObject) {
-        setStream(srcVideo.srcObject as MediaStream);
+      const srcStream = source.getStream();
+      if (srcStream) {
+        setStream(srcStream);
       }
       setStatus('framing');
 
@@ -45,7 +44,7 @@ export function SetupScreen() {
       const unsub = source.subscribe((input) => {
         setLatestInput(input);
         setFramingConfidence(input.confidence);
-        if (input.confidence > 0.5) {
+        if (input.confidence > 0.3) {
           stableTime += 16;
           setFramingTimer(stableTime);
           if (stableTime >= 2000) {
