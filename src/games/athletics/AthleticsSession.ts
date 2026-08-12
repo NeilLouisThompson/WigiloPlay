@@ -7,6 +7,7 @@ import { getSuccessMessage } from '../../scoring/feedback';
 export class AthleticsSession implements GameSession {
   private config: GameSessionConfig;
   private state: GameState;
+  private cameraActive: boolean;
   private elapsedMs = 0;
   private currentChallenge: AthleticsChallenge = 'jump';
   private challengeIndex = 0;
@@ -19,6 +20,7 @@ export class AthleticsSession implements GameSession {
 
   constructor(config: GameSessionConfig) {
     this.config = config;
+    this.cameraActive = config.cameraActive;
     this.threshold = ATHLETICS_DIFFICULTY[config.difficulty].threshold;
     this.state = {
       status: 'idle',
@@ -157,13 +159,19 @@ export class AthleticsSession implements GameSession {
   }
 
   render(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-    // Stadium background
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
-    bgGrad.addColorStop(0, '#4FC3F7');
-    bgGrad.addColorStop(0.7, '#81C784');
-    bgGrad.addColorStop(1, '#66BB6A');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, width, height);
+    if (this.cameraActive) {
+      // Light overlay so game elements are visible on camera
+      ctx.fillStyle = 'rgba(79, 195, 247, 0.15)';
+      ctx.fillRect(0, 0, width, height);
+    } else {
+      // Stadium background
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+      bgGrad.addColorStop(0, '#4FC3F7');
+      bgGrad.addColorStop(0.7, '#81C784');
+      bgGrad.addColorStop(1, '#66BB6A');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, width, height);
+    }
 
     // Track
     ctx.fillStyle = '#D7CCC8';

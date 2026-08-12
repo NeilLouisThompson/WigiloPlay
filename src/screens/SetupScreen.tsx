@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useGame, DemoMotionSource } from '../app/GameProvider';
 import { CameraMotionSource } from '../tracking/sources/CameraMotionSource';
@@ -11,16 +11,34 @@ export function SetupScreen() {
   const [status, setStatus] = useState<'safety' | 'camera' | 'framing' | 'denied'>('safety');
   const [framingConfidence, setFramingConfidence] = useState(0);
   const [framingTimer, setFramingTimer] = useState(0);
+  const videoContainerRef = useRef<HTMLDivElement>(null);
+  const cameraSourceRef = useRef<CameraMotionSource | null>(null);
+
+  // When framing, mount the video element into the container
+  useEffect(() => {
+    if (status === 'framing' && videoContainerRef.current && cameraSourceRef.current) {
+      const video = cameraSourceRef.current.getVideoElement();
+      if (video) {
+        video.style.width = '100%';
+        video.style.height = '100%';
+        video.style.objectFit = 'cover';
+        video.style.transform = 'scaleX(-1)';
+        video.style.borderRadius = '20px';
+        videoContainerRef.current.innerHTML = '';
+        videoContainerRef.current.appendChild(video);
+      }
+    }
+  }, [status]);
 
   const startCamera = useCallback(async () => {
     setStatus('camera');
     try {
       const source = new CameraMotionSource();
       await source.start();
+      cameraSourceRef.current = source;
       setMotionSource(source);
       setStatus('framing');
 
-      // Framing check: wait for confidence > 0.5 for 1 second
       let stableTime = 0;
       const unsub = source.subscribe((input) => {
         setLatestInput(input);
@@ -73,15 +91,26 @@ export function SetupScreen() {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20, padding: 32, textAlign: 'center' }}>
         <h2 style={{ fontSize: '1.5rem' }}>Stand where we can see you</h2>
-        <div style={{ width: 200, height: 300, border: '3px dashed var(--line)', borderRadius: 'var(--radius-lg)', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
-          <span style={{ fontSize: '4rem', opacity: 0.3 }}>🧍</span>
-          {framingConfidence > 0.5 && (
-            <div style={{ position: 'absolute', bottom: 8, left: '50%', transform: 'translateX(-50%)', fontSize: '0.85rem', color: 'var(--success)' }}>
-              Hold still... {Math.round(framingTimer / 10)}%
-            </div>
-          )}
-        </div>
-        <p style={{ opacity: 0.7, maxWidth: 320 }}>Step back so your whole body fits in the frame.</p>
+        <div
+          ref={videoContainerRef}
+          style={{
+            width: 280,
+            height: 380,
+            border: framingConfidence > 0.5 ? '4px solid var(--success)' : '3px dashed var(--line)',
+            borderRadius: 'var(--radius-lg)',
+            overflow: 'hidden',
+            position: 'relative',
+            background: '#000',
+            transition: 'border-color 0.3s',
+          }}
+        />
+        {framingConfidence > 0.5 ? (
+          <p style={{ color: 'var(--success)', fontWeight: 600 }}>
+            Hold still... {Math.round(framingTimer / 10)}%
+          </p>
+        ) : (
+          <p style={{ opacity: 0.7, maxWidth: 320 }}>Step back so your whole body fits in the frame.</p>
+        )}
         <button onClick={startDemo} style={{ opacity: 0.6 }}>Skip — use demo mode</button>
       </div>
     );

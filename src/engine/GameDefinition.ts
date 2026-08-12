@@ -27,6 +27,7 @@ export interface GameState {
 export interface GameSessionConfig {
   difficulty: Difficulty;
   durationMs: number;
+  cameraActive: boolean;
   onScore: (event: ScoreEvent) => void;
   onFeedback: (event: FeedbackEvent) => void;
   onFinish: (finalState: GameState) => void;

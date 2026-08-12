@@ -13,6 +13,7 @@ interface Ball {
 export class GoalieSession implements GameSession {
   private config: GameSessionConfig;
   private state: GameState;
+  private cameraActive: boolean;
   private balls: Ball[] = [];
   private elapsedMs = 0;
   private nextSpawnMs = 1500;
@@ -25,6 +26,7 @@ export class GoalieSession implements GameSession {
 
   constructor(config: GameSessionConfig) {
     this.config = config;
+    this.cameraActive = config.cameraActive;
     const params = GOALIE_DIFFICULTY[config.difficulty];
     this.travelMs = params.travelMs;
     this.tolerance = params.tolerance;
@@ -136,12 +138,16 @@ export class GoalieSession implements GameSession {
   }
 
   render(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-    // Grass field
-    const fieldGrad = ctx.createLinearGradient(0, 0, 0, height);
-    fieldGrad.addColorStop(0, '#43A047');
-    fieldGrad.addColorStop(1, '#2E7D32');
-    ctx.fillStyle = fieldGrad;
-    ctx.fillRect(0, 0, width, height);
+    if (this.cameraActive) {
+      ctx.fillStyle = 'rgba(46, 125, 50, 0.3)';
+      ctx.fillRect(0, 0, width, height);
+    } else {
+      const fieldGrad = ctx.createLinearGradient(0, 0, 0, height);
+      fieldGrad.addColorStop(0, '#43A047');
+      fieldGrad.addColorStop(1, '#2E7D32');
+      ctx.fillStyle = fieldGrad;
+      ctx.fillRect(0, 0, width, height);
+    }
 
     // Field lines
     ctx.strokeStyle = 'rgba(255,255,255,0.15)';

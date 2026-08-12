@@ -25,9 +25,11 @@ export class RowboatSession implements GameSession {
   private localMin = 0.5;
   private localMax = 0.5;
   private rising = false;
+  private cameraActive: boolean;
 
   constructor(config: GameSessionConfig) {
     this.config = config;
+    this.cameraActive = config.cameraActive;
     const params = DIFFICULTY_PARAMS[config.difficulty];
     this.threshold = params.threshold * ROWBOAT_CONFIG.cycleAmplitudeBase;
     this.speed = params.speed;
@@ -163,12 +165,20 @@ export class RowboatSession implements GameSession {
     const scroll = this.distanceTravelled * 8;
     const waterLine = height * 0.55;
 
-    // Sky
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, waterLine);
-    skyGrad.addColorStop(0, '#4FC3F7');
-    skyGrad.addColorStop(1, '#B3E5FC');
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, width, waterLine);
+    if (this.cameraActive) {
+      // EyeToy mode: semi-transparent overlay on camera feed
+      ctx.fillStyle = 'rgba(79, 195, 247, 0.25)';
+      ctx.fillRect(0, 0, width, waterLine);
+      ctx.fillStyle = 'rgba(41, 182, 246, 0.35)';
+      ctx.fillRect(0, waterLine, width, height - waterLine);
+    } else {
+      // Sky
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, waterLine);
+      skyGrad.addColorStop(0, '#4FC3F7');
+      skyGrad.addColorStop(1, '#B3E5FC');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, width, waterLine);
+    }
 
     // Clouds
     ctx.fillStyle = 'rgba(255,255,255,0.8)';

@@ -16,6 +16,7 @@ export class GameLoop {
   private getInput: () => MotionInput | null;
   private canvas: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
+  private videoElement: HTMLVideoElement | null = null;
 
   constructor(getInput: () => MotionInput | null) {
     this.getInput = getInput;
@@ -28,6 +29,10 @@ export class GameLoop {
   setCanvas(canvas: HTMLCanvasElement): void {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
+  }
+
+  setVideo(video: HTMLVideoElement | null): void {
+    this.videoElement = video;
   }
 
   start(): void {
@@ -84,6 +89,14 @@ export class GameLoop {
 
     if (this.ctx && this.canvas && this.session) {
       const rect = this.canvas.getBoundingClientRect();
+      // Draw mirrored camera feed as background (EyeToy style)
+      if (this.videoElement && this.videoElement.readyState >= 2) {
+        this.ctx.save();
+        this.ctx.translate(rect.width, 0);
+        this.ctx.scale(-1, 1);
+        this.ctx.drawImage(this.videoElement, 0, 0, rect.width, rect.height);
+        this.ctx.restore();
+      }
       this.session.render(this.ctx, rect.width, rect.height);
     }
 

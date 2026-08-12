@@ -39,9 +39,11 @@ export function PlayScreen() {
     }
 
     const game = getGame(selectedGame);
+    const isCameraActive = source.kind === 'camera';
     const session = game.createSession({
       difficulty,
       durationMs,
+      cameraActive: isCameraActive,
       onScore: () => {
         setGameState(session.getState());
       },
@@ -65,6 +67,12 @@ export function PlayScreen() {
     loop.setCanvas(canvas);
     loop.setSession(session);
     loopRef.current = loop;
+
+    // If camera source, pipe the video into the game loop as background
+    if (source.kind === 'camera') {
+      const camSource = source as import('../tracking/sources/CameraMotionSource').CameraMotionSource;
+      loop.setVideo(camSource.getVideoElement());
+    }
 
     session.start();
     loop.start();

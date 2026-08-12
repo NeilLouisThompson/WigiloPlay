@@ -6,6 +6,7 @@ import { getSuccessMessage } from '../../scoring/feedback';
 export class WindowWashSession implements GameSession {
   private config: GameSessionConfig;
   private state: GameState;
+  private cameraActive: boolean;
   private grid: number[][]; // 0 = dirty, 1 = clean
   private elapsedMs = 0;
   private windowsCompleted = 0;
@@ -13,6 +14,7 @@ export class WindowWashSession implements GameSession {
 
   constructor(config: GameSessionConfig) {
     this.config = config;
+    this.cameraActive = config.cameraActive;
     this.grid = this.createGrid();
     this.state = {
       status: 'idle',
@@ -116,27 +118,31 @@ export class WindowWashSession implements GameSession {
   }
 
   render(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-    // Background scene (revealed)
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
-    bgGrad.addColorStop(0, '#87CEEB');
-    bgGrad.addColorStop(1, '#98FB98');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, width, height);
+    if (!this.cameraActive) {
+      // Background scene (revealed) — only in non-camera mode
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+      bgGrad.addColorStop(0, '#87CEEB');
+      bgGrad.addColorStop(1, '#98FB98');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, width, height);
 
-    // Draw friendly scene elements
-    ctx.beginPath();
-    ctx.arc(width * 0.8, height * 0.15, 25, 0, Math.PI * 2);
-    ctx.fillStyle = '#FFD93D';
-    ctx.fill();
+      ctx.beginPath();
+      ctx.arc(width * 0.8, height * 0.15, 25, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFD93D';
+      ctx.fill();
+    }
 
-    // Fog overlay
+    // Fog overlay — thicker when camera is active (reveals you underneath!)
     const cellW = width / WINDOW_WASH_CONFIG.gridCols;
     const cellH = height / WINDOW_WASH_CONFIG.gridRows;
+    const fogOpacity = this.cameraActive ? 0.92 : 0.85;
 
     for (let r = 0; r < WINDOW_WASH_CONFIG.gridRows; r++) {
       for (let c = 0; c < WINDOW_WASH_CONFIG.gridCols; c++) {
         if (this.grid[r][c] === 0) {
-          ctx.fillStyle = 'rgba(200, 220, 230, 0.85)';
+          ctx.fillStyle = this.cameraActive
+            ? `rgba(180, 210, 230, ${fogOpacity})`
+            : `rgba(200, 220, 230, ${fogOpacity})`;
           ctx.fillRect(c * cellW, r * cellH, cellW, cellH);
         }
       }
