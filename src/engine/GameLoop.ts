@@ -2,7 +2,9 @@ import type { MotionInput, Vector2, PoseLandmarks } from '../tracking/types';
 import type { GameSession } from './GameDefinition';
 
 const MAX_DELTA = 50;
-const DIFF_THRESH = 20;
+const DIFF_THRESH = 30;
+const SMOOTH = 0.82;
+const MIN_MOTION = 15;
 
 export class GameLoop {
   private animId = 0;
@@ -144,9 +146,21 @@ export class GameLoop {
 
     this.prevPixels.set(px);
 
-    const body: Vector2 = sc > 2 ? { x: sx/sc, y: sy/sc } : this.prevBody;
-    const left: Vector2 = lc > 1 ? { x: lx/lc, y: ly/lc } : this.prevLeft;
-    const right: Vector2 = rc > 1 ? { x: rx/rc, y: ry/rc } : this.prevRight;
+    // Only update tracked position when enough motion — smooth heavily to reduce jitter
+    const smooth = (prev: Vector2, next: Vector2): Vector2 => ({
+      x: SMOOTH * prev.x + (1 - SMOOTH) * next.x,
+      y: SMOOTH * prev.y + (1 - SMOOTH) * next.y,
+    });
+
+    const body: Vector2 = sc > MIN_MOTION
+      ? smooth(this.prevBody, { x: sx/sc, y: sy/sc })
+      : this.prevBody;
+    const left: Vector2 = lc > MIN_MOTION / 2
+      ? smooth(this.prevLeft, { x: lx/lc, y: ly/lc })
+      : this.prevLeft;
+    const right: Vector2 = rc > MIN_MOTION / 2
+      ? smooth(this.prevRight, { x: rx/rc, y: ry/rc })
+      : this.prevRight;
     const energy = sc / ((this.DW/2) * (this.DH/2));
 
     const landmarks: PoseLandmarks = {
