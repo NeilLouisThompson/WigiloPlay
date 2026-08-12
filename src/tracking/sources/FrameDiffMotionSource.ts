@@ -1,26 +1,24 @@
 import type { MotionInput, Vector2, PoseLandmarks } from '../types';
 import type { MotionInputSource } from './MotionInputSource';
 
-const DIFF_THRESHOLD = 15;
-const DOWNSAMPLE = 8; // process every Nth pixel for speed
-const DETECT_INTERVAL_MS = 50; // run detection at ~20fps, not 60
+const THRESHOLD = 40;
 
 export class FrameDiffMotionSource implements MotionInputSource {
   readonly kind = 'camera' as const;
   private listeners: Set<(input: MotionInput) => void> = new Set();
   private stream: MediaStream | null = null;
   private video: HTMLVideoElement | null = null;
-  private canvas: OffscreenCanvas | null = null;
-  private ctx: OffscreenCanvasRenderingContext2D | null = null;
-  private prevFrame: ImageData | null = null;
+  private offscreen: HTMLCanvasElement | null = null;
+  private offCtx: CanvasRenderingContext2D | null = null;
+  private prevData: Uint8ClampedArray | null = null;
   private running = false;
   private animId = 0;
-  private prevTimestamp = 0;
-  private lastDetectTime = 0;
-  private frameCount = 0;
-  private prevBodyCenter: Vector2 = { x: 0.5, y: 0.5 };
-  private prevLeftHand: Vector2 = { x: 0.3, y: 0.5 };
-  private prevRightHand: Vector2 = { x: 0.7, y: 0.5 };
+  private prevBody: Vector2 = { x: 0.5, y: 0.5 };
+  private prevLeft: Vector2 = { x: 0.3, y: 0.5 };
+  private prevRight: Vector2 = { x: 0.7, y: 0.5 };
+  private prevTime = 0;
+  private w = 160;
+  private h = 120;
 
   async start(): Promise<void> {
     this.stream = await navigator.mediaDevices.getUserMedia({
@@ -32,31 +30,26 @@ export class FrameDiffMotionSource implements MotionInputSource {
     this.video.playsInline = true;
     this.video.muted = true;
     await this.video.play();
-
-    const w = this.video.videoWidth || 320;
-    const h = this.video.videoHeight || 240;
-    this.canvas = new OffscreenCanvas(w, h);
-    this.ctx = this.canvas.getContext('2d', { willReadFrequently: true })!;
-
+    // Use a tiny canvas for fast pixel reads
+    this.w = 160;
+    this.h = 120;
+    this.offscreen = document.createElement('canvas');
+    this.offscreen.width = this.w;
+    this.offscreen.height = this.h;
+    this.offCtx = this.offscreen.getContext('2d', { willReadFrequently: true })!;
     this.running = true;
-    this.prevTimestamp = performance.now();
+    this.prevTime = performance.now();
     this.tick();
   }
 
   stop(): void {
     this.running = false;
-    if (this.animId) {
-      cancelAnimationFrame(this.animId);
-      this.animId = 0;
-    }
+    if (this.animId) cancelAnimationFrame(this.animId);
     if (this.stream) {
       for (const track of this.stream.getTracks()) track.stop();
       this.stream = null;
     }
-    if (this.video) {
-      this.video.srcObject = null;
-      this.video = null;
-    }
+    if (this.video) { this.video.srcObject = null; this.video = null; }
   }
 
   subscribe(listener: (input: MotionInput) => void): () => void {
@@ -64,171 +57,104 @@ export class FrameDiffMotionSource implements MotionInputSource {
     return () => { this.listeners.delete(listener); };
   }
 
-  getVideoElement(): HTMLVideoElement | null {
-    return this.video;
-  }
-
-  getStream(): MediaStream | null {
-    return this.stream;
-  }
+  getStream(): MediaStream | null { return this.stream; }
 
   private tick = (): void => {
-    if (!this.running || !this.video || !this.ctx || !this.canvas) return;
-
-    if (this.video.readyState < 2) {
-      this.animId = requestAnimationFrame(this.tick);
-      return;
-    }
+    if (!this.running) return;
+    this.animId = requestAnimationFrame(this.tick);
+    if (!this.video || !this.offCtx) return;
 
     const now = performance.now();
+    const dt = now - this.prevTime;
+    this.prevTime = now;
 
-    // Throttle detection to ~20fps to avoid stutter
-    if (now - this.lastDetectTime < DETECT_INTERVAL_MS) {
-      this.animId = requestAnimationFrame(this.tick);
-      return;
-    }
-    this.lastDetectTime = now;
-    this.frameCount++;
+    // Draw mirrored video onto tiny offscreen canvas
+    this.offCtx.save();
+    this.offCtx.translate(this.w, 0);
+    this.offCtx.scale(-1, 1);
+    this.offCtx.drawImage(this.video, 0, 0, this.w, this.h);
+    this.offCtx.restore();
 
-    const w = this.canvas.width;
-    const h = this.canvas.height;
-    const deltaMs = now - this.prevTimestamp;
-    this.prevTimestamp = now;
+    const imgData = this.offCtx.getImageData(0, 0, this.w, this.h);
+    const curr = imgData.data;
 
-    // Draw current frame (mirrored)
-    this.ctx.save();
-    this.ctx.translate(w, 0);
-    this.ctx.scale(-1, 1);
-    this.ctx.drawImage(this.video, 0, 0, w, h);
-    this.ctx.restore();
-
-    const currentFrame = this.ctx.getImageData(0, 0, w, h);
-
-    // Skip warmup frames while camera auto-adjusts
-    if (!this.prevFrame || this.frameCount < 10) {
-      this.prevFrame = currentFrame;
-      this.animId = requestAnimationFrame(this.tick);
+    if (!this.prevData) {
+      this.prevData = new Uint8ClampedArray(curr);
       return;
     }
 
-    // Compute motion map via frame differencing
-    const curr = currentFrame.data;
-    const prev = this.prevFrame.data;
+    // Compare frames — find motion blobs
+    let sumX = 0, sumY = 0, count = 0;
+    let lx = 0, ly = 0, lc = 0;
+    let rx = 0, ry = 0, rc = 0;
+    const halfW = this.w / 2;
 
-    let motionSumX = 0;
-    let motionSumY = 0;
-    let motionCount = 0;
-    let leftSumX = 0, leftSumY = 0, leftCount = 0;
-    let rightSumX = 0, rightSumY = 0, rightCount = 0;
-    let topMotion = 0, bottomMotion = 0;
-
-    const halfW = w / 2;
-    const halfH = h / 2;
-
-    for (let y = 0; y < h; y += DOWNSAMPLE) {
-      for (let x = 0; x < w; x += DOWNSAMPLE) {
-        const i = (y * w + x) * 4;
-        const dr = Math.abs(curr[i] - prev[i]);
-        const dg = Math.abs(curr[i + 1] - prev[i + 1]);
-        const db = Math.abs(curr[i + 2] - prev[i + 2]);
-        const diff = dr + dg + db;
-
-        if (diff > DIFF_THRESHOLD * 3) {
-          const nx = x / w;
-          const ny = y / h;
-          motionSumX += nx;
-          motionSumY += ny;
-          motionCount++;
-
-          // Split into left/right halves for hand tracking
-          if (x < halfW) {
-            leftSumX += nx;
-            leftSumY += ny;
-            leftCount++;
-          } else {
-            rightSumX += nx;
-            rightSumY += ny;
-            rightCount++;
-          }
-
-          // Top/bottom for jump detection
-          if (y < halfH) topMotion++;
-          else bottomMotion++;
+    for (let y = 0; y < this.h; y += 2) {
+      for (let x = 0; x < this.w; x += 2) {
+        const i = (y * this.w + x) * 4;
+        const d = Math.abs(curr[i] - this.prevData[i])
+                + Math.abs(curr[i+1] - this.prevData[i+1])
+                + Math.abs(curr[i+2] - this.prevData[i+2]);
+        if (d > THRESHOLD) {
+          const nx = x / this.w;
+          const ny = y / this.h;
+          sumX += nx; sumY += ny; count++;
+          if (x < halfW) { lx += nx; ly += ny; lc++; }
+          else { rx += nx; ry += ny; rc++; }
         }
       }
     }
 
-    // Compute centroids
-    const bodyCenter: Vector2 = motionCount > 10
-      ? { x: motionSumX / motionCount, y: motionSumY / motionCount }
-      : this.prevBodyCenter;
+    // Store current frame for next comparison
+    this.prevData.set(curr);
 
-    const leftHand: Vector2 = leftCount > 5
-      ? { x: leftSumX / leftCount, y: leftSumY / leftCount }
-      : this.prevLeftHand;
+    const body: Vector2 = count > 5
+      ? { x: sumX / count, y: sumY / count }
+      : this.prevBody;
 
-    const rightHand: Vector2 = rightCount > 5
-      ? { x: rightSumX / rightCount, y: rightSumY / rightCount }
-      : this.prevRightHand;
+    const left: Vector2 = lc > 3
+      ? { x: lx / lc, y: ly / lc }
+      : this.prevLeft;
 
-    const totalPixels = (w / DOWNSAMPLE) * (h / DOWNSAMPLE);
-    const movementEnergy = motionCount / totalPixels;
-    const confidence = motionCount > 20 ? Math.min(1, motionCount / 200) : 0;
+    const right: Vector2 = rc > 3
+      ? { x: rx / rc, y: ry / rc }
+      : this.prevRight;
 
-    // Estimate shoulder width from motion spread
-    const shoulderWidth = rightCount > 5 && leftCount > 5
-      ? Math.abs(rightHand.x - leftHand.x)
-      : 0.3;
-
-    // Estimate hip height from vertical motion distribution
-    const hipHeight = motionCount > 10 ? bodyCenter.y : 0.5;
+    const energy = count / ((this.w / 2) * (this.h / 2));
+    const conf = Math.min(1, count / 100);
 
     const landmarks: PoseLandmarks = {
-      leftWrist: { x: leftHand.x, y: leftHand.y },
-      rightWrist: { x: rightHand.x, y: rightHand.y },
-      leftShoulder: { x: bodyCenter.x - 0.1, y: bodyCenter.y - 0.15 },
-      rightShoulder: { x: bodyCenter.x + 0.1, y: bodyCenter.y - 0.15 },
-      leftHip: { x: bodyCenter.x - 0.05, y: bodyCenter.y + 0.1 },
-      rightHip: { x: bodyCenter.x + 0.05, y: bodyCenter.y + 0.1 },
+      leftWrist: { x: left.x, y: left.y },
+      rightWrist: { x: right.x, y: right.y },
+      leftShoulder: { x: body.x - 0.1, y: body.y - 0.15 },
+      rightShoulder: { x: body.x + 0.1, y: body.y - 0.15 },
+      leftHip: { x: body.x - 0.05, y: body.y + 0.1 },
+      rightHip: { x: body.x + 0.05, y: body.y + 0.1 },
     };
 
-    const bodyVelocity: Vector2 = deltaMs > 0
-      ? { x: (bodyCenter.x - this.prevBodyCenter.x) / deltaMs, y: (bodyCenter.y - this.prevBodyCenter.y) / deltaMs }
-      : { x: 0, y: 0 };
-
-    const leftWristVelocity: Vector2 = deltaMs > 0
-      ? { x: (leftHand.x - this.prevLeftHand.x) / deltaMs, y: (leftHand.y - this.prevLeftHand.y) / deltaMs }
-      : { x: 0, y: 0 };
-
-    const rightWristVelocity: Vector2 = deltaMs > 0
-      ? { x: (rightHand.x - this.prevRightHand.x) / deltaMs, y: (rightHand.y - this.prevRightHand.y) / deltaMs }
-      : { x: 0, y: 0 };
+    const vel = (a: Vector2, b: Vector2): Vector2 =>
+      dt > 0 ? { x: (b.x - a.x) / dt, y: (b.y - a.y) / dt } : { x: 0, y: 0 };
 
     const input: MotionInput = {
       timestamp: now,
       landmarks,
-      bodyCenter,
-      bodyVelocity,
-      leftWrist: leftHand,
-      rightWrist: rightHand,
-      leftWristVelocity,
-      rightWristVelocity,
-      shoulderWidth,
-      hipHeight,
-      movementEnergy,
-      confidence,
+      bodyCenter: body,
+      bodyVelocity: vel(this.prevBody, body),
+      leftWrist: left,
+      rightWrist: right,
+      leftWristVelocity: vel(this.prevLeft, left),
+      rightWristVelocity: vel(this.prevRight, right),
+      shoulderWidth: Math.abs(right.x - left.x),
+      hipHeight: body.y,
+      movementEnergy: energy,
+      confidence: conf,
       source: 'camera',
     };
 
-    this.prevBodyCenter = bodyCenter;
-    this.prevLeftHand = leftHand;
-    this.prevRightHand = rightHand;
-    this.prevFrame = currentFrame;
+    this.prevBody = body;
+    this.prevLeft = left;
+    this.prevRight = right;
 
-    for (const listener of this.listeners) {
-      listener(input);
-    }
-
-    this.animId = requestAnimationFrame(this.tick);
+    for (const fn of this.listeners) fn(input);
   };
 }
