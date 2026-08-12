@@ -122,29 +122,30 @@ export class AthleticsSession implements GameSession {
   }
 
   private detectJump(): boolean {
-    if (this.hipHeightHistory.length < 10) return false;
-    const recent = this.hipHeightHistory.slice(-5);
-    const baseline = this.hipHeightHistory.slice(0, 5).reduce((a, b) => a + b, 0) / 5;
+    if (this.hipHeightHistory.length < 15) return false;
+    const recent = this.hipHeightHistory.slice(-3);
+    const older = this.hipHeightHistory.slice(-15, -10);
+    const baseline = older.reduce((a, b) => a + b, 0) / older.length;
     const current = recent.reduce((a, b) => a + b, 0) / recent.length;
-    // Hip moves UP (y decreases) → jump
-    return (baseline - current) > 0.04 * this.threshold;
+    // Require a substantial upward hip motion — real jump, not jitter
+    return (baseline - current) > 0.08;
   }
 
   private detectReach(input: MotionInput): boolean {
     const lw = input.leftWrist;
     const rw = input.rightWrist;
     if (!lw || !rw) return false;
-    // Wrist above shoulder level (low y = high position)
-    const targetY = 0.2;
-    return lw.y < targetY || rw.y < targetY;
+    // Require sustained arms-up AND high movement energy
+    return (lw.y < 0.25 || rw.y < 0.25) && input.movementEnergy > 0.03;
   }
 
   private detectSideStep(): 'left' | 'right' | null {
-    if (this.bodyCenterHistory.length < 10) return null;
+    if (this.bodyCenterHistory.length < 15) return null;
     const start = this.bodyCenterHistory[0];
     const end = this.bodyCenterHistory[this.bodyCenterHistory.length - 1];
     const delta = end.x - start.x;
-    if (Math.abs(delta) > 0.08 * this.threshold) {
+    // Require substantial lateral movement
+    if (Math.abs(delta) > 0.15) {
       return delta > 0 ? 'right' : 'left';
     }
     return null;
@@ -155,7 +156,8 @@ export class AthleticsSession implements GameSession {
     const rw = input.rightWrist;
     if (!lw || !rw) return false;
     const wristSpan = Math.abs(lw.x - rw.x);
-    return wristSpan > input.shoulderWidth * 1.8 * this.threshold;
+    // Require arms clearly spread wide AND active movement
+    return wristSpan > 0.5 && input.movementEnergy > 0.02;
   }
 
   render(ctx: CanvasRenderingContext2D, width: number, height: number): void {

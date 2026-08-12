@@ -24,6 +24,8 @@ export class GameLoop {
   private prevBody: Vector2 = { x: 0.5, y: 0.5 };
   private prevLeft: Vector2 = { x: 0.3, y: 0.5 };
   private prevRight: Vector2 = { x: 0.7, y: 0.5 };
+  private leftTrail: Vector2[] = [];
+  private rightTrail: Vector2[] = [];
   private DW = 160;
   private DH = 120;
 
@@ -99,7 +101,7 @@ export class GameLoop {
     if (this.ctx && this.canvas && this.session) {
       const rect = this.canvas.getBoundingClientRect();
       this.session.render(this.ctx, rect.width, rect.height);
-      if (input) this.drawDebug(this.ctx, rect.width, rect.height, input);
+      if (input) this.drawEffects(this.ctx, rect.width, rect.height, input);
     }
   };
 
@@ -194,74 +196,60 @@ export class GameLoop {
     this.prevBody = body;
     this.prevLeft = left;
     this.prevRight = right;
+
+    // Update hand trails
+    this.leftTrail.push({ x: left.x, y: left.y });
+    if (this.leftTrail.length > 12) this.leftTrail.shift();
+    this.rightTrail.push({ x: right.x, y: right.y });
+    if (this.rightTrail.length > 12) this.rightTrail.shift();
   }
 
-  private drawDebug(ctx: CanvasRenderingContext2D, w: number, h: number, input: MotionInput): void {
-    // TEST: draw the actual video element directly onto game canvas
-    if (this.videoEl && this.videoEl.readyState >= 2) {
-      ctx.save();
-      ctx.translate(8 + 160, 8);
-      ctx.scale(-1, 1);
-      ctx.drawImage(this.videoEl, 0, 0, 160, 120);
-      ctx.restore();
-      ctx.strokeStyle = 'red';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(8, 8, 160, 120);
-      ctx.fillStyle = 'red';
-      ctx.font = '10px monospace';
-      ctx.textAlign = 'left';
-      ctx.fillText(`VIDEO (rs=${this.videoEl.readyState}, ${this.videoEl.videoWidth}x${this.videoEl.videoHeight})`, 12, 22);
-    } else {
-      ctx.fillStyle = 'red';
-      ctx.font = '12px monospace';
-      ctx.textAlign = 'left';
-      ctx.fillText(`NO VIDEO: ${this.videoEl ? `rs=${this.videoEl.readyState}` : 'null'}`, 12, 40);
-    }
-
-    // Show offscreen diff canvas
-    if (this.diffCanvas) {
-      ctx.drawImage(this.diffCanvas, 8, 140, 160, 120);
-      ctx.strokeStyle = '#0f0';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(8, 140, 160, 120);
-      ctx.fillStyle = '#0f0';
-      ctx.font = '10px monospace';
-      ctx.textAlign = 'left';
-      ctx.fillText('OFFSCREEN COPY:', 12, 156);
-    }
-
-    ctx.fillStyle = 'rgba(0,0,0,0.7)';
-    ctx.fillRect(w - 260, h - 55, 250, 45);
-    ctx.fillStyle = '#0f0';
-    ctx.font = '11px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText(`${input.source} conf:${input.confidence.toFixed(2)} energy:${input.movementEnergy.toFixed(3)}`, w - 255, h - 38);
-    ctx.fillText(`L(${input.leftWrist?.x.toFixed(2)},${input.leftWrist?.y.toFixed(2)}) R(${input.rightWrist?.x.toFixed(2)},${input.rightWrist?.y.toFixed(2)})`, w - 255, h - 20);
-
+  private drawEffects(ctx: CanvasRenderingContext2D, w: number, h: number, input: MotionInput): void {
     if (input.source === 'demo') return;
 
-    // Draw hand blobs
-    if (input.leftWrist) {
+    // Glowing rainbow trails behind each hand
+    const drawTrail = (trail: Vector2[], hue: number) => {
+      if (trail.length < 2) return;
+      for (let i = 1; i < trail.length; i++) {
+        const t = i / trail.length;
+        const p = trail[i];
+        const prev = trail[i - 1];
+        ctx.beginPath();
+        ctx.moveTo(prev.x * w, prev.y * h);
+        ctx.lineTo(p.x * w, p.y * h);
+        ctx.strokeStyle = `hsla(${hue}, 90%, 65%, ${t * 0.7})`;
+        ctx.lineWidth = 4 + t * 12;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
+    };
+    drawTrail(this.leftTrail, 210); // blue
+    drawTrail(this.rightTrail, 20); // orange-red
+
+    // Hand tips — glowing circles with pulse
+    const pulse = 1 + Math.sin(input.timestamp * 0.008) * 0.15;
+    const drawHand = (v: Vector2, hue: number) => {
+      const x = v.x * w, y = v.y * h;
+      // Outer glow
+      const grad = ctx.createRadialGradient(x, y, 0, x, y, 45 * pulse);
+      grad.addColorStop(0, `hsla(${hue}, 90%, 65%, 0.6)`);
+      grad.addColorStop(1, `hsla(${hue}, 90%, 65%, 0)`);
+      ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(input.leftWrist.x * w, input.leftWrist.y * h, 28, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(43, 127, 255, 0.6)';
+      ctx.arc(x, y, 45 * pulse, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    }
-    if (input.rightWrist) {
+      // Inner core
       ctx.beginPath();
-      ctx.arc(input.rightWrist.x * w, input.rightWrist.y * h, 28, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(243, 111, 86, 0.6)';
+      ctx.arc(x, y, 18, 0, Math.PI * 2);
+      ctx.fillStyle = `hsl(${hue}, 90%, 60%)`;
       ctx.fill();
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    }
-    ctx.beginPath();
-    ctx.arc(input.bodyCenter.x * w, input.bodyCenter.y * h, 12, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(56, 168, 115, 0.6)';
-    ctx.fill();
+      // Highlight
+      ctx.beginPath();
+      ctx.arc(x - 6, y - 6, 6, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.fill();
+    };
+    if (input.leftWrist) drawHand(input.leftWrist, 210);
+    if (input.rightWrist) drawHand(input.rightWrist, 20);
   }
 }
