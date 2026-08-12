@@ -39,19 +39,20 @@ export class DemoMotionSource implements MotionInputSource {
     const elapsed = (timestamp - this.startTime) / 1000;
     const deltaMs = timestamp - this.prevTimestamp;
 
-    // Rowing oscillation (vertical wrist movement)
-    const rowPhase = Math.sin(elapsed * 2.5) * 0.12;
-    // Lateral body sway
-    const lateralSway = Math.sin(elapsed * 0.8) * 0.08;
-    // Vertical bounce (jump-like)
-    const bounce = Math.max(0, Math.sin(elapsed * 1.5)) * 0.05;
+    // Strong rowing oscillation (vertical wrist movement) — 1.2 Hz for clear detection
+    const rowPhase = Math.sin(elapsed * 2.4 * Math.PI) * 0.18;
+    // Lateral body sway — slow and wide for goalie
+    const lateralSway = Math.sin(elapsed * 0.6) * 0.2;
+    // Vertical bounce (jump-like) — periodic clear jumps
+    const jumpCycle = elapsed % 3;
+    const bounce = jumpCycle < 0.4 ? Math.sin(jumpCycle / 0.4 * Math.PI) * 0.1 : 0;
 
     const leftWrist: Vector2 = {
-      x: 0.35 + lateralSway + Math.sin(elapsed * 1.2) * 0.06,
+      x: 0.3 + lateralSway + Math.sin(elapsed * 1.0) * 0.15,
       y: 0.45 + rowPhase,
     };
     const rightWrist: Vector2 = {
-      x: 0.65 + lateralSway + Math.sin(elapsed * 1.2 + Math.PI) * 0.06,
+      x: 0.7 + lateralSway + Math.sin(elapsed * 1.0 + Math.PI) * 0.15,
       y: 0.45 + rowPhase,
     };
 

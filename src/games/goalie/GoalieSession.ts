@@ -136,69 +136,149 @@ export class GoalieSession implements GameSession {
   }
 
   render(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-    // Goal background
-    ctx.fillStyle = '#2E7D32';
+    // Grass field
+    const fieldGrad = ctx.createLinearGradient(0, 0, 0, height);
+    fieldGrad.addColorStop(0, '#43A047');
+    fieldGrad.addColorStop(1, '#2E7D32');
+    ctx.fillStyle = fieldGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Net pattern
-    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
-    ctx.lineWidth = 1;
-    for (let x = 0; x < width; x += 30) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, height * 0.85);
-      ctx.stroke();
-    }
-    for (let y = 0; y < height * 0.85; y += 30) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(width, y);
-      ctx.stroke();
-    }
+    // Field lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(width / 2, height * 0.3, 60, 0, Math.PI * 2);
+    ctx.stroke();
 
-    // Goal frame
+    // Goal frame (white posts)
+    const goalLeft = width * 0.08;
+    const goalRight = width * 0.92;
+    const goalTop = height * 0.1;
+    const goalBottom = height * 0.82;
     ctx.strokeStyle = '#FFFFFF';
-    ctx.lineWidth = 8;
-    ctx.strokeRect(width * 0.05, 10, width * 0.9, height * 0.85);
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(goalLeft, goalBottom);
+    ctx.lineTo(goalLeft, goalTop);
+    ctx.lineTo(goalRight, goalTop);
+    ctx.lineTo(goalRight, goalBottom);
+    ctx.stroke();
 
-    // Balls
+    // Net
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = 1;
+    for (let x = goalLeft; x < goalRight; x += 25) {
+      ctx.beginPath();
+      ctx.moveTo(x, goalTop);
+      ctx.lineTo(x, goalBottom);
+      ctx.stroke();
+    }
+    for (let y = goalTop; y < goalBottom; y += 25) {
+      ctx.beginPath();
+      ctx.moveTo(goalLeft, y);
+      ctx.lineTo(goalRight, y);
+      ctx.stroke();
+    }
+
+    // Incoming balls with soccer pattern
     for (const ball of this.balls) {
       if (ball.saved || ball.missed) continue;
       const bx = this.getLaneX(ball.lane) * width;
-      const by = ball.progress * height * 0.85;
-      const radius = 18;
+      const by = goalTop + ball.progress * (goalBottom - goalTop);
+      const radius = 16 + ball.progress * 8; // grows as it approaches
 
-      // Shadow
       ctx.beginPath();
-      ctx.arc(bx + 3, by + 3, radius, 0, Math.PI * 2);
+      ctx.arc(bx + 2, by + 2, radius, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(0,0,0,0.2)';
       ctx.fill();
 
-      // Ball
       ctx.beginPath();
       ctx.arc(bx, by, radius, 0, Math.PI * 2);
       ctx.fillStyle = '#FFFFFF';
       ctx.fill();
-      ctx.strokeStyle = '#333';
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      // Pentagon pattern
+      ctx.beginPath();
+      for (let i = 0; i < 5; i++) {
+        const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
+        const px = bx + Math.cos(a) * radius * 0.5;
+        const py = by + Math.sin(a) * radius * 0.5;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#333';
+      ctx.fill();
     }
 
-    // Goalie
-    const goalieY = height * 0.82;
-    const goalieW = GOALIE_CONFIG.goalieWidthBase * this.tolerance * width;
-    const goalieH = height * 0.12;
+    // PENGUIN goalie character
+    const pgX = this.goalieX * width;
+    const pgY = goalBottom - 10;
+    const pgScale = 1.2;
+
+    // Body
+    ctx.beginPath();
+    ctx.ellipse(pgX, pgY - 25 * pgScale, 20 * pgScale, 30 * pgScale, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#1A1A2E';
+    ctx.fill();
+    // White belly
+    ctx.beginPath();
+    ctx.ellipse(pgX, pgY - 20 * pgScale, 14 * pgScale, 22 * pgScale, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    // Head
+    ctx.beginPath();
+    ctx.arc(pgX, pgY - 55 * pgScale, 15 * pgScale, 0, Math.PI * 2);
+    ctx.fillStyle = '#1A1A2E';
+    ctx.fill();
+    // Eyes
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(pgX - 5 * pgScale, pgY - 58 * pgScale, 5 * pgScale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(pgX + 5 * pgScale, pgY - 58 * pgScale, 5 * pgScale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(pgX - 4 * pgScale, pgY - 58 * pgScale, 2.5 * pgScale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(pgX + 6 * pgScale, pgY - 58 * pgScale, 2.5 * pgScale, 0, Math.PI * 2);
+    ctx.fill();
+    // Beak
+    ctx.beginPath();
+    ctx.moveTo(pgX, pgY - 52 * pgScale);
+    ctx.lineTo(pgX - 5 * pgScale, pgY - 47 * pgScale);
+    ctx.lineTo(pgX + 5 * pgScale, pgY - 47 * pgScale);
+    ctx.closePath();
+    ctx.fillStyle = '#FF8F00';
+    ctx.fill();
+    // Flippers (arms out)
+    ctx.fillStyle = '#1A1A2E';
+    ctx.beginPath();
+    ctx.ellipse(pgX - 22 * pgScale, pgY - 30 * pgScale, 8 * pgScale, 18 * pgScale, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(pgX + 22 * pgScale, pgY - 30 * pgScale, 8 * pgScale, 18 * pgScale, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    // Gloves
     ctx.fillStyle = '#FFC107';
     ctx.beginPath();
-    ctx.roundRect(this.goalieX * width - goalieW / 2, goalieY - goalieH / 2, goalieW, goalieH, 8);
+    ctx.arc(pgX - 28 * pgScale, pgY - 35 * pgScale, 7 * pgScale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(pgX + 28 * pgScale, pgY - 35 * pgScale, 7 * pgScale, 0, Math.PI * 2);
     ctx.fill();
 
-    // Save flash effect
+    // Save flash
     if (this.state.lastFeedback?.kind === 'success') {
       const age = this.elapsedMs - this.state.lastFeedback.timestamp;
-      if (age < 300) {
-        ctx.fillStyle = `rgba(56, 168, 115, ${0.3 * (1 - age / 300)})`;
+      if (age < 400) {
+        ctx.fillStyle = `rgba(56, 168, 115, ${0.25 * (1 - age / 400)})`;
         ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = '#FFF';
+        ctx.font = 'bold 36px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText('SAVE! 🐧', width / 2, height * 0.4);
       }
     }
   }

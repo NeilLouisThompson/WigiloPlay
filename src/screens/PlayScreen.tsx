@@ -6,12 +6,13 @@ import { GameLoop } from '../engine/GameLoop';
 import { setupCanvas } from '../engine/Renderer';
 import { MotionMeter } from '../components/MotionMeter';
 import { formatTime } from '../utils/time';
+import { DemoMotionSource } from '../tracking/sources/DemoMotionSource';
 import type { GameSession, GameState, FeedbackEvent } from '../engine/GameDefinition';
 import type { MotionInput } from '../tracking/types';
 
 export function PlayScreen() {
   const navigate = useNavigate();
-  const { selectedGame, difficulty, durationMs, motionSource, latestInput, setLastResult, recordScore } = useGame();
+  const { selectedGame, difficulty, durationMs, motionSource, setMotionSource, latestInput, setLatestInput, setLastResult, recordScore } = useGame();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const loopRef = useRef<GameLoop | null>(null);
   const sessionRef = useRef<GameSession | null>(null);
@@ -28,6 +29,14 @@ export function PlayScreen() {
   useEffect(() => {
     if (!selectedGame || !canvasRef.current || startedRef.current) return;
     startedRef.current = true;
+
+    // Ensure we have a motion source — fallback to demo if none available
+    let source = motionSource;
+    if (!source) {
+      source = new DemoMotionSource();
+      setMotionSource(source);
+      void source.start();
+    }
 
     const game = getGame(selectedGame);
     const session = game.createSession({
@@ -60,19 +69,15 @@ export function PlayScreen() {
     session.start();
     loop.start();
 
-    // Subscribe to motion source for input updates
-    if (motionSource) {
-      const unsub = motionSource.subscribe((input) => {
-        latestInputRef.current = input;
-      });
-      return () => {
-        unsub();
-        loop.stop();
-      };
-    }
-
-    return () => { loop.stop(); };
-  }, [selectedGame, difficulty, durationMs, motionSource, navigate, setLastResult, recordScore]);
+    const unsub = source.subscribe((input) => {
+      latestInputRef.current = input;
+      setLatestInput(input);
+    });
+    return () => {
+      unsub();
+      loop.stop();
+    };
+  }, [selectedGame, difficulty, durationMs, motionSource, navigate, setLastResult, recordScore, setMotionSource, setLatestInput]);
 
   // Update displayed state periodically
   useEffect(() => {
