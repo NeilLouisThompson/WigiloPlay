@@ -97,17 +97,15 @@ export class CameraMotionSource implements MotionInputSource {
   private tick = (): void => {
     if (!this.running || !this.video || !this.poseLandmarker) return;
 
-    // Keep video alive
     if (this.video.paused) {
       void this.video.play();
     }
 
-    // Only detect when video has a new frame
-    if (this.video.readyState < 2 || this.video.currentTime === this.lastVideoTime) {
+    // Skip if video has no data yet
+    if (this.video.readyState < 2) {
       this.animId = requestAnimationFrame(this.tick);
       return;
     }
-    this.lastVideoTime = this.video.currentTime;
 
     const timestamp = performance.now();
     const deltaMs = timestamp - this.prevTimestamp;
