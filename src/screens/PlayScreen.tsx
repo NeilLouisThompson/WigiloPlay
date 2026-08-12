@@ -80,12 +80,16 @@ export function PlayScreen() {
     loop.setSession(session);
     loopRef.current = loop;
 
+    // If camera: give the video element directly to the game loop for built-in motion detection
+    if (isCameraActive && videoRef.current) {
+      loop.enableVideoDetection(videoRef.current);
+    }
+
     session.start();
     loop.start();
 
     const unsub = source.subscribe((input) => {
       latestInputRef.current = input;
-      setLatestInput(input);
     });
     return () => {
       unsub();

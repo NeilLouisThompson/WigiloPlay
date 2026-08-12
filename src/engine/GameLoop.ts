@@ -1,12 +1,8 @@
-import type { MotionInput } from '../tracking/types';
+import type { MotionInput, Vector2, PoseLandmarks } from '../tracking/types';
 import type { GameSession } from './GameDefinition';
 
 const MAX_DELTA = 50;
-
-export interface GameLoopCallbacks {
-  onUpdate(input: MotionInput, deltaMs: number): void;
-  onRender(ctx: CanvasRenderingContext2D, width: number, height: number): void;
-}
+const DIFF_THRESH = 40;
 
 export class GameLoop {
   private animId = 0;
@@ -16,23 +12,36 @@ export class GameLoop {
   private getInput: () => MotionInput | null;
   private canvas: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
-  private videoElement: HTMLVideoElement | null = null;
+
+  // Built-in motion detection from video
+  private videoEl: HTMLVideoElement | null = null;
+  private diffCanvas: HTMLCanvasElement | null = null;
+  private diffCtx: CanvasRenderingContext2D | null = null;
+  private prevPixels: Uint8ClampedArray | null = null;
+  private motionInput: MotionInput | null = null;
+  private prevBody: Vector2 = { x: 0.5, y: 0.5 };
+  private prevLeft: Vector2 = { x: 0.3, y: 0.5 };
+  private prevRight: Vector2 = { x: 0.7, y: 0.5 };
+  private DW = 160;
+  private DH = 120;
 
   constructor(getInput: () => MotionInput | null) {
     this.getInput = getInput;
   }
 
-  setSession(session: GameSession): void {
-    this.session = session;
-  }
+  setSession(session: GameSession): void { this.session = session; }
 
   setCanvas(canvas: HTMLCanvasElement): void {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
   }
 
-  setVideo(video: HTMLVideoElement | null): void {
-    this.videoElement = video;
+  enableVideoDetection(video: HTMLVideoElement): void {
+    this.videoEl = video;
+    this.diffCanvas = document.createElement('canvas');
+    this.diffCanvas.width = this.DW;
+    this.diffCanvas.height = this.DH;
+    this.diffCtx = this.diffCanvas.getContext('2d', { willReadFrequently: true });
   }
 
   start(): void {
@@ -45,19 +54,13 @@ export class GameLoop {
 
   stop(): void {
     this.running = false;
-    if (this.animId) {
-      cancelAnimationFrame(this.animId);
-      this.animId = 0;
-    }
+    if (this.animId) { cancelAnimationFrame(this.animId); this.animId = 0; }
     document.removeEventListener('visibilitychange', this.handleVisibility);
   }
 
   pause(): void {
     this.running = false;
-    if (this.animId) {
-      cancelAnimationFrame(this.animId);
-      this.animId = 0;
-    }
+    if (this.animId) { cancelAnimationFrame(this.animId); this.animId = 0; }
     this.session?.pause();
   }
 
@@ -70,19 +73,23 @@ export class GameLoop {
   }
 
   private handleVisibility = (): void => {
-    if (document.hidden) {
-      this.pause();
-    }
+    if (document.hidden) this.pause();
   };
 
   private tick = (): void => {
     if (!this.running) return;
+    this.animId = requestAnimationFrame(this.tick);
+
     const now = performance.now();
-    const rawDelta = now - this.lastTime;
-    const deltaMs = Math.min(rawDelta, MAX_DELTA);
+    const deltaMs = Math.min(now - this.lastTime, MAX_DELTA);
     this.lastTime = now;
 
-    const input = this.getInput();
+    // Get input: either from built-in video detection or from external source
+    if (this.videoEl && this.diffCtx) {
+      this.detectMotion(now, deltaMs);
+    }
+    const input = this.motionInput ?? this.getInput();
+
     if (input && this.session) {
       this.session.update(input, deltaMs);
     }
@@ -90,45 +97,124 @@ export class GameLoop {
     if (this.ctx && this.canvas && this.session) {
       const rect = this.canvas.getBoundingClientRect();
       this.session.render(this.ctx, rect.width, rect.height);
+      if (input) this.drawDebug(this.ctx, rect.width, rect.height, input);
+    }
+  };
 
-      // Draw hand tracking indicators
-      if (input) {
-        this.drawTrackingDots(this.ctx, rect.width, rect.height, input);
+  private detectMotion(now: number, dt: number): void {
+    const video = this.videoEl!;
+    const ctx = this.diffCtx!;
+    if (video.readyState < 2) return;
+
+    // Draw mirrored video at low res
+    ctx.save();
+    ctx.translate(this.DW, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(video, 0, 0, this.DW, this.DH);
+    ctx.restore();
+
+    const frame = ctx.getImageData(0, 0, this.DW, this.DH);
+    const px = frame.data;
+
+    if (!this.prevPixels) {
+      this.prevPixels = new Uint8ClampedArray(px);
+      return;
+    }
+
+    let sx = 0, sy = 0, sc = 0;
+    let lx = 0, ly = 0, lc = 0;
+    let rx = 0, ry = 0, rc = 0;
+    const hw = this.DW / 2;
+
+    for (let y = 0; y < this.DH; y += 2) {
+      for (let x = 0; x < this.DW; x += 2) {
+        const i = (y * this.DW + x) * 4;
+        const d = Math.abs(px[i] - this.prevPixels[i])
+                + Math.abs(px[i+1] - this.prevPixels[i+1])
+                + Math.abs(px[i+2] - this.prevPixels[i+2]);
+        if (d > DIFF_THRESH) {
+          const nx = x / this.DW;
+          const ny = y / this.DH;
+          sx += nx; sy += ny; sc++;
+          if (x < hw) { lx += nx; ly += ny; lc++; }
+          else { rx += nx; ry += ny; rc++; }
+        }
       }
     }
 
-    this.animId = requestAnimationFrame(this.tick);
-  };
+    this.prevPixels.set(px);
 
-  private drawTrackingDots(ctx: CanvasRenderingContext2D, w: number, h: number, input: MotionInput): void {
-    // Debug: always show tracking state
+    const body: Vector2 = sc > 5 ? { x: sx/sc, y: sy/sc } : this.prevBody;
+    const left: Vector2 = lc > 3 ? { x: lx/lc, y: ly/lc } : this.prevLeft;
+    const right: Vector2 = rc > 3 ? { x: rx/rc, y: ry/rc } : this.prevRight;
+    const energy = sc / ((this.DW/2) * (this.DH/2));
+
+    const landmarks: PoseLandmarks = {
+      leftWrist: { x: left.x, y: left.y },
+      rightWrist: { x: right.x, y: right.y },
+      leftShoulder: { x: body.x - 0.1, y: body.y - 0.15 },
+      rightShoulder: { x: body.x + 0.1, y: body.y - 0.15 },
+      leftHip: { x: body.x - 0.05, y: body.y + 0.1 },
+      rightHip: { x: body.x + 0.05, y: body.y + 0.1 },
+    };
+
+    const vel = (a: Vector2, b: Vector2): Vector2 =>
+      dt > 0 ? { x: (b.x-a.x)/dt, y: (b.y-a.y)/dt } : { x: 0, y: 0 };
+
+    this.motionInput = {
+      timestamp: now,
+      landmarks,
+      bodyCenter: body,
+      bodyVelocity: vel(this.prevBody, body),
+      leftWrist: left,
+      rightWrist: right,
+      leftWristVelocity: vel(this.prevLeft, left),
+      rightWristVelocity: vel(this.prevRight, right),
+      shoulderWidth: Math.abs(right.x - left.x),
+      hipHeight: body.y,
+      movementEnergy: energy,
+      confidence: Math.min(1, sc / 100),
+      source: 'camera',
+    };
+
+    this.prevBody = body;
+    this.prevLeft = left;
+    this.prevRight = right;
+  }
+
+  private drawDebug(ctx: CanvasRenderingContext2D, w: number, h: number, input: MotionInput): void {
     ctx.fillStyle = 'rgba(0,0,0,0.7)';
-    ctx.fillRect(w - 220, h - 60, 210, 50);
-    ctx.fillStyle = '#fff';
-    ctx.font = '12px monospace';
+    ctx.fillRect(w - 260, h - 55, 250, 45);
+    ctx.fillStyle = '#0f0';
+    ctx.font = '11px monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(`src: ${input.source} | conf: ${input.confidence.toFixed(2)}`, w - 210, h - 42);
-    ctx.fillText(`L: ${input.leftWrist ? `${input.leftWrist.x.toFixed(2)},${input.leftWrist.y.toFixed(2)}` : 'none'} R: ${input.rightWrist ? `${input.rightWrist.x.toFixed(2)},${input.rightWrist.y.toFixed(2)}` : 'none'}`, w - 210, h - 22);
+    ctx.fillText(`${input.source} conf:${input.confidence.toFixed(2)} energy:${input.movementEnergy.toFixed(3)}`, w - 255, h - 38);
+    ctx.fillText(`L(${input.leftWrist?.x.toFixed(2)},${input.leftWrist?.y.toFixed(2)}) R(${input.rightWrist?.x.toFixed(2)},${input.rightWrist?.y.toFixed(2)})`, w - 255, h - 20);
 
     if (input.source === 'demo') return;
 
-    const drawHand = (x: number, y: number, color: string) => {
+    // Draw hand blobs
+    if (input.leftWrist) {
       ctx.beginPath();
-      ctx.arc(x * w, y * h, 24, 0, Math.PI * 2);
-      ctx.fillStyle = color;
+      ctx.arc(input.leftWrist.x * w, input.leftWrist.y * h, 28, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(43, 127, 255, 0.6)';
       ctx.fill();
-      ctx.beginPath();
-      ctx.arc(x * w, y * h, 26, 0, Math.PI * 2);
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 3;
       ctx.stroke();
-    };
-
-    if (input.leftWrist) drawHand(input.leftWrist.x, input.leftWrist.y, 'rgba(43, 127, 255, 0.7)');
-    if (input.rightWrist) drawHand(input.rightWrist.x, input.rightWrist.y, 'rgba(243, 111, 86, 0.7)');
-
+    }
+    if (input.rightWrist) {
+      ctx.beginPath();
+      ctx.arc(input.rightWrist.x * w, input.rightWrist.y * h, 28, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(243, 111, 86, 0.6)';
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+    // Body center
     ctx.beginPath();
-    ctx.arc(input.bodyCenter.x * w, input.bodyCenter.y * h, 10, 0, Math.PI * 2);
+    ctx.arc(input.bodyCenter.x * w, input.bodyCenter.y * h, 12, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(56, 168, 115, 0.6)';
     ctx.fill();
   }
