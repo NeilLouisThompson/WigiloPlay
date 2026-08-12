@@ -13,7 +13,7 @@ import type { MotionInput } from '../tracking/types';
 
 export function PlayScreen() {
   const navigate = useNavigate();
-  const { selectedGame, difficulty, durationMs, motionSource, setMotionSource, latestInput, setLatestInput, setLastResult, recordScore } = useGame();
+  const { selectedGame, difficulty, durationMs, motionSource, setMotionSource, latestInput, setLatestInput, setLastResult, recordScore, twoPlayer } = useGame();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const loopRef = useRef<GameLoop | null>(null);
@@ -89,6 +89,10 @@ export function PlayScreen() {
       loop.enableVideoDetection(videoRef.current);
     }
 
+    if (twoPlayer) {
+      loop.enableTwoPlayer();
+    }
+
     session.start();
     loop.start();
 
@@ -101,7 +105,7 @@ export function PlayScreen() {
       unsub();
       loop.stop();
     };
-  }, [selectedGame, difficulty, durationMs, motionSource, navigate, setLastResult, recordScore, setMotionSource, setLatestInput]);
+  }, [selectedGame, difficulty, durationMs, motionSource, navigate, setLastResult, recordScore, setMotionSource, setLatestInput, twoPlayer]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -155,14 +159,28 @@ export function PlayScreen() {
         ref={canvasRef}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }}
       />
-      <div style={{ position: 'absolute', top: 12, left: 12, display: 'flex', gap: 12, alignItems: 'center', zIndex: 5 }}>
-        <span style={{ fontWeight: 700, fontSize: '1.4rem', color: '#fff', textShadow: '0 2px 4px rgba(0,0,0,0.7)' }}>
-          {gameState?.score ?? 0}
-        </span>
-        <span style={{ fontSize: '1rem', color: '#fff', textShadow: '0 2px 4px rgba(0,0,0,0.7)' }}>
-          {formatTime(gameState?.timeRemainingMs ?? durationMs)}
-        </span>
-      </div>
+      {twoPlayer ? (
+        <>
+          <div style={{ position: 'absolute', top: 12, left: 12, zIndex: 5, background: 'rgba(43, 127, 255, 0.85)', color: '#fff', padding: '8px 16px', borderRadius: 12, fontWeight: 800, fontSize: '1.2rem' }}>
+            P1: {Math.round((gameState?.score ?? 0) / 2)}
+          </div>
+          <div style={{ position: 'absolute', top: 12, right: 60, zIndex: 5, background: 'rgba(243, 111, 86, 0.85)', color: '#fff', padding: '8px 16px', borderRadius: 12, fontWeight: 800, fontSize: '1.2rem' }}>
+            P2: {Math.round((gameState?.score ?? 0) / 2)}
+          </div>
+          <div style={{ position: 'absolute', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 5, background: 'rgba(0,0,0,0.6)', color: '#fff', padding: '6px 14px', borderRadius: 12, fontWeight: 700 }}>
+            {formatTime(gameState?.timeRemainingMs ?? durationMs)}
+          </div>
+        </>
+      ) : (
+        <div style={{ position: 'absolute', top: 12, left: 12, display: 'flex', gap: 12, alignItems: 'center', zIndex: 5 }}>
+          <span style={{ fontWeight: 700, fontSize: '1.4rem', color: '#fff', textShadow: '0 2px 4px rgba(0,0,0,0.7)' }}>
+            {gameState?.score ?? 0}
+          </span>
+          <span style={{ fontSize: '1rem', color: '#fff', textShadow: '0 2px 4px rgba(0,0,0,0.7)' }}>
+            {formatTime(gameState?.timeRemainingMs ?? durationMs)}
+          </span>
+        </div>
+      )}
       <div style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', zIndex: 5 }}>
         <MotionMeter energy={latestInput?.movementEnergy ?? 0} maxEnergy={0.15} />
       </div>

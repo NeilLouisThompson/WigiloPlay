@@ -29,6 +29,22 @@ export class GameLoop {
   private DW = 160;
   private DH = 120;
 
+  // 2-player mode: player 1 = left half, player 2 = right half
+  private twoPlayerMode = false;
+  private p1Score = 0;
+  private p2Score = 0;
+  private p1Energy = 0;
+  private p2Energy = 0;
+
+  enableTwoPlayer(): void { this.twoPlayerMode = true; }
+  isTwoPlayer(): boolean { return this.twoPlayerMode; }
+  getP1Energy(): number { return this.p1Energy; }
+  getP2Energy(): number { return this.p2Energy; }
+  addP1Score(pts: number): void { this.p1Score += pts; }
+  addP2Score(pts: number): void { this.p2Score += pts; }
+  getP1Score(): number { return this.p1Score; }
+  getP2Score(): number { return this.p2Score; }
+
   constructor(getInput: () => MotionInput | null) {
     this.getInput = getInput;
   }
@@ -148,6 +164,10 @@ export class GameLoop {
 
     this.prevPixels.set(px);
 
+    // Track per-player energy in 2-player mode
+    this.p1Energy = lc / ((this.DW/2) * (this.DH/2));
+    this.p2Energy = rc / ((this.DW/2) * (this.DH/2));
+
     // Only update tracked position when enough motion — smooth heavily to reduce jitter
     const smooth = (prev: Vector2, next: Vector2): Vector2 => ({
       x: SMOOTH * prev.x + (1 - SMOOTH) * next.x,
@@ -207,7 +227,31 @@ export class GameLoop {
   private drawEffects(ctx: CanvasRenderingContext2D, w: number, h: number, input: MotionInput): void {
     if (input.source === 'demo') return;
 
-    // Glowing rainbow trails behind each hand
+    // 2-player mode: draw vertical divider
+    if (this.twoPlayerMode) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+      ctx.setLineDash([12, 8]);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(w / 2, 0);
+      ctx.lineTo(w / 2, h);
+      ctx.stroke();
+      ctx.restore();
+
+      // Player labels
+      ctx.font = 'bold 20px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(43, 127, 255, 0.9)';
+      ctx.fillText('P1', w * 0.25, 30);
+      ctx.fillStyle = 'rgba(243, 111, 86, 0.9)';
+      ctx.fillText('P2', w * 0.75, 30);
+    }
+
+    // Glowing rainbow trails behind each hand — in 2-player mode, left=P1, right=P2
+    const p1Hue = 210; // blue
+    const p2Hue = this.twoPlayerMode ? 20 : 20; // orange
+
     const drawTrail = (trail: Vector2[], hue: number) => {
       if (trail.length < 2) return;
       for (let i = 1; i < trail.length; i++) {
@@ -223,14 +267,13 @@ export class GameLoop {
         ctx.stroke();
       }
     };
-    drawTrail(this.leftTrail, 210); // blue
-    drawTrail(this.rightTrail, 20); // orange-red
+    drawTrail(this.leftTrail, p1Hue);
+    drawTrail(this.rightTrail, p2Hue);
 
     // Hand tips — glowing circles with pulse
     const pulse = 1 + Math.sin(input.timestamp * 0.008) * 0.15;
     const drawHand = (v: Vector2, hue: number) => {
       const x = v.x * w, y = v.y * h;
-      // Outer glow
       const grad = ctx.createRadialGradient(x, y, 0, x, y, 45 * pulse);
       grad.addColorStop(0, `hsla(${hue}, 90%, 65%, 0.6)`);
       grad.addColorStop(1, `hsla(${hue}, 90%, 65%, 0)`);
@@ -238,18 +281,16 @@ export class GameLoop {
       ctx.beginPath();
       ctx.arc(x, y, 45 * pulse, 0, Math.PI * 2);
       ctx.fill();
-      // Inner core
       ctx.beginPath();
       ctx.arc(x, y, 18, 0, Math.PI * 2);
       ctx.fillStyle = `hsl(${hue}, 90%, 60%)`;
       ctx.fill();
-      // Highlight
       ctx.beginPath();
       ctx.arc(x - 6, y - 6, 6, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(255,255,255,0.7)';
       ctx.fill();
     };
-    if (input.leftWrist) drawHand(input.leftWrist, 210);
-    if (input.rightWrist) drawHand(input.rightWrist, 20);
+    if (input.leftWrist) drawHand(input.leftWrist, p1Hue);
+    if (input.rightWrist) drawHand(input.rightWrist, p2Hue);
   }
 }

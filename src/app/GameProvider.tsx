@@ -16,6 +16,8 @@ interface GameContextValue {
   setSoundEnabled: (v: boolean) => void;
   showPreview: boolean;
   setShowPreview: (v: boolean) => void;
+  twoPlayer: boolean;
+  setTwoPlayer: (v: boolean) => void;
   motionSource: MotionInputSource | null;
   setMotionSource: (s: MotionInputSource | null) => void;
   latestInput: MotionInput | null;
@@ -44,6 +46,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [durationMs, setDurationMsState] = useState(settings.durationMs);
   const [soundEnabled, setSoundEnabledState] = useState(settings.soundEnabled);
   const [showPreview, setShowPreviewState] = useState(settings.showPreview);
+  const [twoPlayer, setTwoPlayer] = useState(false);
   const [motionSource, setMotionSource] = useState<MotionInputSource | null>(null);
   const [latestInput, setLatestInput] = useState<MotionInput | null>(null);
   const [lastResult, setLastResult] = useState<GameState | null>(null);
@@ -77,6 +80,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       durationMs, setDurationMs,
       soundEnabled, setSoundEnabled,
       showPreview, setShowPreview,
+      twoPlayer, setTwoPlayer,
       motionSource, setMotionSource,
       latestInput, setLatestInput,
       lastResult, setLastResult,
