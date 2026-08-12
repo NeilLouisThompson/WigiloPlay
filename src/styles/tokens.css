@@ -1,0 +1,13 @@
+:root {
+  --ink: #16323f;
+  --paper: #f6faf7;
+  --line: #dde9e3;
+  --accent-row: #2b7fff;
+  --accent-wash: #f36f56;
+  --accent-goalie: #7a54d8;
+  --accent-athletics: #e5a51d;
+  --success: #38a873;
+  --radius-lg: 24px;
+  --radius-md: 16px;
+  --shadow-soft: 0 18px 40px rgba(30, 80, 80, 0.1);
+}
