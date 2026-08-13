@@ -65,7 +65,7 @@ export class GoalieSession implements GameSession {
     }
 
     // Mirror goalie position from body center
-    this.goalieX = 1 - input.bodyCenter.x;
+    this.goalieX = input.bodyCenter.x;
 
     // Spawn new balls
     this.spawnTimer += deltaMs;
