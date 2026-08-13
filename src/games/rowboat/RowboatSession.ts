@@ -1,44 +1,42 @@
 import type { MotionInput } from '../../tracking/types';
 import type { GameSession, GameSessionConfig, GameState, FeedbackEvent, ScoreEvent } from '../../engine/GameDefinition';
 import { DIFFICULTY_PARAMS, ROWBOAT_CONFIG } from './rowboatConfig';
-import { getSuccessMessage, getEncourageMessage } from '../../scoring/feedback';
-
-interface Star {
-  distance: number;
-  collected: boolean;
-}
+import { getSuccessMessage } from '../../scoring/feedback';
 
 export class RowboatSession implements GameSession {
   private config: GameSessionConfig;
   private state: GameState;
-  private avgWristYHistory: number[] = [];
-  private lastCycleTime = 0;
-  private cycleIntervals: number[] = [];
-  private distanceTravelled = 0;
-  private targetDistance = 100;
-  private stars: Star[] = [];
-  private nextStarSpawn = ROWBOAT_CONFIG.starSpawnInterval;
+  private cameraActive: boolean;
+  private boatX = 0.15; // 0 to 1, where 1 = finish line
+  private sharkX = 0.02;
+  private sharkSpeed: number;
   private elapsedMs = 0;
-  private threshold: number;
-  private speed: number;
+  private lastRowTime = 0;
+  private wristHistory: number[] = [];
   private prevSmoothedY = 0.5;
+  private rising = false;
   private localMin = 0.5;
   private localMax = 0.5;
-  private rising = false;
-  private cameraActive: boolean;
+  private threshold: number;
+  private strokes = 0;
+  private caught = false;
+  private won = false;
+  private rising_prev = false;
+  private lastStrokeTime = 0;
 
   constructor(config: GameSessionConfig) {
     this.config = config;
     this.cameraActive = config.cameraActive;
     const params = DIFFICULTY_PARAMS[config.difficulty];
-    this.threshold = params.threshold * ROWBOAT_CONFIG.cycleAmplitudeBase;
-    this.speed = params.speed;
+    this.threshold = params.threshold * ROWBOAT_CONFIG.cycleAmplitudeBase * 0.6;
+    // Shark speed: cross the screen in ~duration seconds
+    this.sharkSpeed = 0.9 / (config.durationMs / 1000);
     this.state = {
       status: 'idle',
       score: 0,
       progress: 0,
       timeRemainingMs: config.durationMs,
-      custom: { strokes: 0, boatX: 0.1 },
+      custom: { strokes: 0, boatX: 0.15, sharkX: 0.02, caught: false, won: false },
     };
   }
 
@@ -47,14 +45,8 @@ export class RowboatSession implements GameSession {
     this.elapsedMs = 0;
   }
 
-  pause(): void {
-    this.state.status = 'paused';
-  }
-
-  resume(): void {
-    this.state.status = 'running';
-  }
-
+  pause(): void { this.state.status = 'paused'; }
+  resume(): void { this.state.status = 'running'; }
   stop(): void {
     this.state.status = 'finished';
     this.config.onFinish(this.state);
@@ -66,110 +58,89 @@ export class RowboatSession implements GameSession {
     this.elapsedMs += deltaMs;
     this.state.timeRemainingMs = Math.max(0, this.config.durationMs - this.elapsedMs);
 
+    if (this.caught || this.won) {
+      this.stop();
+      return;
+    }
     if (this.state.timeRemainingMs <= 0) {
       this.stop();
       return;
     }
 
-    // Compute average wrist Y
-    const lw = input.leftWrist ?? input.landmarks.leftWrist;
-    const rw = input.rightWrist ?? input.landmarks.rightWrist;
-    if (!lw || !rw) return;
-    const avgWristY = (lw.y + rw.y) / 2;
+    // Detect rowing strokes from wrist Y motion
+    const lw = input.leftWrist;
+    const rw = input.rightWrist;
+    if (lw && rw) {
+      const avgY = (lw.y + rw.y) / 2;
+      this.wristHistory.push(avgY);
+      if (this.wristHistory.length > 4) this.wristHistory.shift();
+      const smoothedY = this.wristHistory.reduce((a, b) => a + b, 0) / this.wristHistory.length;
 
-    this.avgWristYHistory.push(avgWristY);
-    if (this.avgWristYHistory.length > 5) this.avgWristYHistory.shift();
-
-    // Smoothed wrist Y signal
-    const smoothedY = this.avgWristYHistory.reduce((a, b) => a + b, 0) / this.avgWristYHistory.length;
-
-    // Detect direction changes using smoothed signal
-    const nowRising = smoothedY > this.prevSmoothedY;
-    const now = this.elapsedMs;
-
-    if (nowRising && !this.rising) {
-      // Direction changed: was falling, now rising → local minimum found
-      this.localMin = this.prevSmoothedY;
-      this.rising = true;
-    } else if (!nowRising && this.rising) {
-      // Direction changed: was rising, now falling → local maximum found
-      this.localMax = this.prevSmoothedY;
-      this.rising = false;
-
-      // A full cycle: check amplitude between last min and max
-      const amplitude = Math.abs(this.localMax - this.localMin);
-      if (amplitude > this.threshold && now - this.lastCycleTime >= ROWBOAT_CONFIG.cooldownMs) {
-        this.completeCycle(now);
+      const nowRising = smoothedY > this.prevSmoothedY;
+      if (nowRising && !this.rising) {
+        this.localMin = this.prevSmoothedY;
+        this.rising = true;
+      } else if (!nowRising && this.rising) {
+        this.localMax = this.prevSmoothedY;
+        this.rising = false;
+        const amplitude = Math.abs(this.localMax - this.localMin);
+        if (amplitude > this.threshold && this.elapsedMs - this.lastStrokeTime > 250) {
+          this.registerStroke();
+        }
       }
+      this.prevSmoothedY = smoothedY;
     }
 
-    this.prevSmoothedY = smoothedY;
+    // Boat gradually slows down (drag)
+    // Each stroke gives a burst forward — see registerStroke
+    // Shark advances constantly
+    this.sharkX += this.sharkSpeed * deltaMs / 1000;
 
-    // Move boat
-    this.distanceTravelled += this.speed * deltaMs * 0.001;
-    this.state.progress = Math.min(1, this.distanceTravelled / this.targetDistance);
-    this.state.custom = { ...this.state.custom, boatX: this.state.progress };
-
-    // Star spawning
-    this.nextStarSpawn -= deltaMs;
-    if (this.nextStarSpawn <= 0) {
-      this.stars.push({ distance: this.distanceTravelled + 10, collected: false });
-      this.nextStarSpawn = ROWBOAT_CONFIG.starSpawnInterval;
+    // Check caught / won
+    if (this.sharkX >= this.boatX - 0.02) {
+      this.caught = true;
+      this.config.onFeedback({ kind: 'info', message: 'The shark caught you!', timestamp: this.elapsedMs });
+      this.stop();
+      return;
+    }
+    if (this.boatX >= 0.95) {
+      this.won = true;
+      this.state.score += 500;
+      this.config.onFeedback({ kind: 'milestone', message: 'YOU MADE IT! 🎉', timestamp: this.elapsedMs });
+      this.stop();
+      return;
     }
 
-    // Star collection
-    for (const star of this.stars) {
-      if (!star.collected && this.distanceTravelled >= star.distance) {
-        star.collected = true;
-        this.addScore(ROWBOAT_CONFIG.starPoints, 'Star collected');
-      }
-    }
+    this.state.progress = this.boatX;
+    this.state.custom = {
+      strokes: this.strokes,
+      boatX: this.boatX,
+      sharkX: this.sharkX,
+      caught: this.caught,
+      won: this.won,
+    };
   }
 
-  private completeCycle(now: number): void {
-    const interval = now - this.lastCycleTime;
-    this.lastCycleTime = now;
-
-    this.addScore(ROWBOAT_CONFIG.pointsPerCycle, 'Rowing stroke');
-
-    // Check rhythm bonus
-    if (this.cycleIntervals.length > 0) {
-      const lastInterval = this.cycleIntervals[this.cycleIntervals.length - 1];
-      const diff = Math.abs(interval - lastInterval) / lastInterval;
-      if (diff <= ROWBOAT_CONFIG.rhythmTolerancePct) {
-        this.addScore(ROWBOAT_CONFIG.rhythmBonus, 'Rhythm bonus');
-      }
-    }
-    this.cycleIntervals.push(interval);
-    if (this.cycleIntervals.length > 5) this.cycleIntervals.shift();
-
-    const strokes = (this.state.custom['strokes'] as number) + 1;
-    this.state.custom = { ...this.state.custom, strokes };
-
-    const feedback: FeedbackEvent = {
-      kind: 'success',
-      message: getSuccessMessage(),
-      timestamp: now,
-    };
+  private registerStroke(): void {
+    this.strokes++;
+    this.lastStrokeTime = this.elapsedMs;
+    // Each stroke pushes boat forward significantly
+    this.boatX = Math.min(0.95, this.boatX + 0.045);
+    this.state.score += 10;
+    const event: ScoreEvent = { points: 10, reason: 'Row' };
+    this.config.onScore(event);
+    const feedback: FeedbackEvent = { kind: 'success', message: getSuccessMessage(), timestamp: this.elapsedMs };
     this.state.lastFeedback = feedback;
     this.config.onFeedback(feedback);
   }
 
-  private addScore(points: number, reason: string): void {
-    this.state.score += points;
-    const event: ScoreEvent = { points, reason };
-    this.config.onScore(event);
-  }
-
   render(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-    const scroll = this.distanceTravelled * 8;
-    const waterLine = height * 0.55;
+    const waterLine = height * 0.5;
 
     if (this.cameraActive) {
-      // Clear canvas so live video shows through
       ctx.clearRect(0, 0, width, height);
-      // Semi-transparent water zone at bottom
-      ctx.fillStyle = 'rgba(41, 182, 246, 0.3)';
+      // Faint water tint over camera
+      ctx.fillStyle = 'rgba(41, 182, 246, 0.25)';
       ctx.fillRect(0, waterLine, width, height - waterLine);
     } else {
       // Sky
@@ -178,64 +149,57 @@ export class RowboatSession implements GameSession {
       skyGrad.addColorStop(1, '#B3E5FC');
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, width, waterLine);
+      // Water
+      const waterGrad = ctx.createLinearGradient(0, waterLine, 0, height);
+      waterGrad.addColorStop(0, '#29B6F6');
+      waterGrad.addColorStop(1, '#01579B');
+      ctx.fillStyle = waterGrad;
+      ctx.fillRect(0, waterLine, width, height - waterLine);
     }
-
-    // Clouds
-    ctx.fillStyle = 'rgba(255,255,255,0.8)';
-    for (let i = 0; i < 3; i++) {
-      const cx = ((i * 300 + 100 - scroll * 0.1) % (width + 200)) - 100;
-      ctx.beginPath();
-      ctx.ellipse(cx, height * 0.1 + i * 15, 45, 18, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Sun
-    ctx.beginPath();
-    ctx.arc(width * 0.85, height * 0.1, 35, 0, Math.PI * 2);
-    ctx.fillStyle = '#FFD93D';
-    ctx.fill();
-
-    // Hills
-    ctx.beginPath();
-    ctx.moveTo(0, waterLine);
-    for (let x = 0; x < width; x += 3) {
-      const y = waterLine - 25 + Math.sin((x + scroll * 0.2) * 0.008) * 20;
-      ctx.lineTo(x, y);
-    }
-    ctx.lineTo(width, waterLine);
-    ctx.closePath();
-    ctx.fillStyle = '#66BB6A';
-    ctx.fill();
-
-    // Water
-    const waterGrad = ctx.createLinearGradient(0, waterLine, 0, height);
-    waterGrad.addColorStop(0, '#29B6F6');
-    waterGrad.addColorStop(1, '#01579B');
-    ctx.fillStyle = waterGrad;
-    ctx.fillRect(0, waterLine, width, height - waterLine);
 
     // Waves
-    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
     ctx.lineWidth = 2;
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 4; i++) {
       ctx.beginPath();
-      const baseY = waterLine + 20 + i * 25;
-      for (let x = 0; x < width; x += 3) {
-        const wave = Math.sin((x + scroll + i * 60 + this.elapsedMs * 0.002) * 0.025) * 4;
-        if (x === 0) ctx.moveTo(x, baseY + wave); else ctx.lineTo(x, baseY + wave);
+      const baseY = waterLine + 25 + i * 30;
+      for (let x = 0; x < width; x += 4) {
+        const wave = Math.sin((x + this.elapsedMs * 0.15 + i * 50) * 0.025) * 5;
+        if (x === 0) ctx.moveTo(x, baseY + wave);
+        else ctx.lineTo(x, baseY + wave);
       }
       ctx.stroke();
     }
 
-    // Boat
-    const boatX = width * 0.35;
-    const boatY = waterLine + 12 + Math.sin(this.elapsedMs * 0.003) * 3;
-
-    // Hull
+    // Finish line — flag on right
+    const finishX = width * 0.95;
+    ctx.fillStyle = '#FFD700';
+    ctx.fillRect(finishX - 3, waterLine - 40, 6, 60);
+    // Flag
     ctx.beginPath();
-    ctx.moveTo(boatX - 50, boatY);
-    ctx.quadraticCurveTo(boatX - 55, boatY + 25, boatX, boatY + 25);
-    ctx.quadraticCurveTo(boatX + 55, boatY + 25, boatX + 50, boatY);
+    ctx.moveTo(finishX, waterLine - 40);
+    ctx.lineTo(finishX + 30, waterLine - 30);
+    ctx.lineTo(finishX, waterLine - 20);
+    ctx.closePath();
+    ctx.fillStyle = '#E53935';
+    ctx.fill();
+    ctx.strokeStyle = '#B71C1C';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 12px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText('FINISH', finishX + 12, waterLine - 27);
+
+    // Boat position
+    const boatY = waterLine + 25 + Math.sin(this.elapsedMs * 0.004) * 4;
+    const boatPx = this.boatX * width;
+
+    // Boat hull
+    ctx.beginPath();
+    ctx.moveTo(boatPx - 40, boatY);
+    ctx.quadraticCurveTo(boatPx - 45, boatY + 22, boatPx, boatY + 22);
+    ctx.quadraticCurveTo(boatPx + 45, boatY + 22, boatPx + 40, boatY);
     ctx.closePath();
     ctx.fillStyle = '#5D4037';
     ctx.fill();
@@ -243,70 +207,133 @@ export class RowboatSession implements GameSession {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Characters bob in the boat
-    const bobOffset = Math.sin(this.elapsedMs * 0.003) * 3;
-    // Duck
-    const duckX = boatX - 12;
-    const duckY = boatY - 30 + bobOffset;
-    ctx.fillStyle = '#FFD54F';
+    // Duck captain
+    const duckX = boatPx;
+    const duckY = boatY - 15;
     ctx.beginPath();
-    ctx.ellipse(duckX, duckY + 5, 14, 16, 0, 0, Math.PI * 2);
+    ctx.ellipse(duckX, duckY + 5, 13, 15, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFD54F';
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(duckX, duckY - 10, 11, 0, Math.PI * 2);
+    ctx.arc(duckX, duckY - 8, 10, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#FF8F00';
     ctx.beginPath();
-    ctx.ellipse(duckX, duckY - 6, 5, 3, 0, 0, Math.PI * 2);
+    ctx.ellipse(duckX + 6, duckY - 6, 5, 3, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#333';
     ctx.beginPath();
-    ctx.arc(duckX - 4, duckY - 12, 2, 0, Math.PI * 2);
+    ctx.arc(duckX + 2, duckY - 10, 2, 0, Math.PI * 2);
     ctx.fill();
-    ctx.beginPath();
-    ctx.arc(duckX + 4, duckY - 12, 2, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Oars
-    const oarAngle = this.rising ? -0.35 : 0.35;
-    ctx.save();
-    ctx.translate(boatX - 28, boatY);
-    ctx.rotate(oarAngle);
-    ctx.fillStyle = '#A1887F';
-    ctx.fillRect(-2.5, -30, 5, 60);
-    ctx.restore();
-    ctx.save();
-    ctx.translate(boatX + 28, boatY);
-    ctx.rotate(-oarAngle);
-    ctx.fillStyle = '#A1887F';
-    ctx.fillRect(-2.5, -30, 5, 60);
-    ctx.restore();
-
-    // Stars ahead
-    for (const star of this.stars) {
-      if (star.collected) continue;
-      const sx = boatX + (star.distance - this.distanceTravelled) * 25;
-      if (sx > 0 && sx < width) {
-        ctx.beginPath();
-        ctx.arc(sx, waterLine - 15, 12, 0, Math.PI * 2);
-        ctx.fillStyle = '#FFD700';
-        ctx.fill();
-        ctx.font = '14px system-ui';
-        ctx.fillStyle = '#FFA000';
-        ctx.textAlign = 'center';
-        ctx.fillText('⭐', sx, waterLine - 11);
-      }
+    // Terrified expression when shark close
+    const distance = this.boatX - this.sharkX;
+    if (distance < 0.15) {
+      // Sweat drop
+      ctx.fillStyle = '#42A5F5';
+      ctx.beginPath();
+      ctx.ellipse(duckX - 8, duckY - 5, 2, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
 
-    // Encourage text
-    if (this.elapsedMs > 3000 && (this.state.custom['strokes'] as number) === 0) {
-      ctx.fillStyle = '#FFF';
-      ctx.font = 'bold 22px system-ui';
+    // Oars (animated with rowing cycle)
+    const oarAngle = this.rising ? -0.5 : 0.5;
+    ctx.save();
+    ctx.translate(boatPx - 25, boatY);
+    ctx.rotate(oarAngle);
+    ctx.fillStyle = '#A1887F';
+    ctx.fillRect(-2.5, -25, 5, 55);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(boatPx + 25, boatY);
+    ctx.rotate(-oarAngle);
+    ctx.fillStyle = '#A1887F';
+    ctx.fillRect(-2.5, -25, 5, 55);
+    ctx.restore();
+
+    // SHARK — the threat behind you
+    const sharkPx = this.sharkX * width;
+    const sharkY = waterLine + 40;
+    // Body
+    ctx.beginPath();
+    ctx.moveTo(sharkPx - 60, sharkY);
+    ctx.quadraticCurveTo(sharkPx - 20, sharkY - 20, sharkPx + 10, sharkY - 5);
+    ctx.quadraticCurveTo(sharkPx + 25, sharkY, sharkPx + 10, sharkY + 5);
+    ctx.quadraticCurveTo(sharkPx - 20, sharkY + 20, sharkPx - 60, sharkY);
+    ctx.closePath();
+    ctx.fillStyle = '#455A64';
+    ctx.fill();
+    ctx.strokeStyle = '#263238';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Fin
+    ctx.beginPath();
+    ctx.moveTo(sharkPx - 20, sharkY - 15);
+    ctx.lineTo(sharkPx - 10, sharkY - 30);
+    ctx.lineTo(sharkPx, sharkY - 12);
+    ctx.closePath();
+    ctx.fillStyle = '#37474F';
+    ctx.fill();
+    ctx.stroke();
+    // Eye
+    ctx.beginPath();
+    ctx.arc(sharkPx + 5, sharkY - 3, 3, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(sharkPx + 6, sharkY - 3, 1.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#000';
+    ctx.fill();
+    // Teeth
+    ctx.fillStyle = '#fff';
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(sharkPx + 20 - i * 4, sharkY);
+      ctx.lineTo(sharkPx + 22 - i * 4, sharkY + 6);
+      ctx.lineTo(sharkPx + 24 - i * 4, sharkY);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Danger warning if shark close
+    if (distance < 0.2) {
+      const flash = Math.sin(this.elapsedMs * 0.02) > 0 ? 1 : 0;
+      ctx.fillStyle = `rgba(255,0,0,${flash * 0.15})`;
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = flash ? '#fff' : '#E53935';
+      ctx.font = 'bold 42px system-ui';
       ctx.textAlign = 'center';
-      ctx.shadowColor = 'rgba(0,0,0,0.4)';
-      ctx.shadowBlur = 3;
-      ctx.fillText('Row your arms! 🚣', width / 2, height * 0.25);
+      ctx.shadowColor = '#000';
+      ctx.shadowBlur = 6;
+      ctx.fillText('ROW FASTER!', width / 2, height * 0.15);
       ctx.shadowBlur = 0;
+    }
+
+    // Progress bar top
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(width * 0.1, 12, width * 0.8, 20);
+    ctx.fillStyle = 'rgba(255,255,255,0.2)';
+    ctx.fillRect(width * 0.1, 12, width * 0.8, 20);
+    // Boat marker
+    ctx.fillStyle = '#FFD54F';
+    ctx.fillRect(width * 0.1 + width * 0.8 * this.boatX, 12, 4, 20);
+    // Shark marker
+    ctx.fillStyle = '#455A64';
+    ctx.fillRect(width * 0.1 + width * 0.8 * this.sharkX, 12, 4, 20);
+
+    // Won / caught text
+    if (this.won) {
+      ctx.fillStyle = 'rgba(0,150,0,0.7)';
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 60px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('YOU WON! 🎉', width / 2, height / 2);
+    } else if (this.caught) {
+      ctx.fillStyle = 'rgba(150,0,0,0.7)';
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 60px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('CAUGHT! 🦈', width / 2, height / 2);
     }
   }
 

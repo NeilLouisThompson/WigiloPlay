@@ -58,6 +58,15 @@ export class WindowWashSession implements GameSession {
       return;
     }
 
+    // Only clean when there's actual movement — don't reward standing still
+    if (input.movementEnergy < 0.008) {
+      const coverage = this.computeCoverage();
+      this.state.progress = coverage;
+      this.state.custom = { coverage, windowsCompleted: this.windowsCompleted };
+      this.recentlyCleaned = this.recentlyCleaned.filter(c => this.elapsedMs - c.time < 500);
+      return;
+    }
+
     // Convert wrist positions to grid coordinates and clear with circular brush
     const wrists = [input.leftWrist, input.rightWrist].filter(Boolean);
     const radius = WINDOW_WASH_CONFIG.brushRadius;
@@ -191,16 +200,36 @@ export class WindowWashSession implements GameSession {
       ctx.stroke();
     }
 
+    // Draw wooden window frame
+    const frameW = 24;
+    ctx.fillStyle = '#8D6E63';
+    // Top
+    ctx.fillRect(0, 0, width, frameW);
+    // Bottom
+    ctx.fillRect(0, height - frameW, width, frameW);
+    // Left
+    ctx.fillRect(0, 0, frameW, height);
+    // Right
+    ctx.fillRect(width - frameW, 0, frameW, height);
+    // Cross mullions (window pane dividers)
+    ctx.fillRect(width / 2 - 4, frameW, 8, height - frameW * 2);
+    ctx.fillRect(frameW, height / 2 - 4, width - frameW * 2, 8);
+    // Wood grain darker edges
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(frameW / 2, frameW / 2, width - frameW, height - frameW);
+    ctx.strokeRect(frameW, frameW, width - frameW * 2, height - frameW * 2);
+
     // Coverage HUD
     const coverage = this.computeCoverage();
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
     ctx.beginPath();
-    ctx.roundRect(10, 10, 145, 36, 14);
+    ctx.roundRect(frameW + 10, frameW + 10, 145, 36, 14);
     ctx.fill();
     ctx.fillStyle = '#fff';
     ctx.font = 'bold 16px system-ui';
     ctx.textAlign = 'left';
-    ctx.fillText(`${Math.round(coverage * 100)}% clean ✨`, 22, 34);
+    ctx.fillText(`${Math.round(coverage * 100)}% clean ✨`, frameW + 22, frameW + 34);
 
     if (coverage < 0.05 && this.elapsedMs > 2500) {
       ctx.fillStyle = '#fff';
