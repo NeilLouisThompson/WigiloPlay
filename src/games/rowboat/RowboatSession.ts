@@ -30,7 +30,7 @@ export class RowboatSession implements GameSession {
     const params = DIFFICULTY_PARAMS[config.difficulty];
     this.threshold = params.threshold * ROWBOAT_CONFIG.cycleAmplitudeBase * 0.6;
     // Shark speed: cross the screen in ~duration seconds
-    this.sharkSpeed = 0.9 / (config.durationMs / 1000);
+    this.sharkSpeed = 1.35 / (config.durationMs / 1000);
     this.state = {
       status: 'idle',
       score: 0,

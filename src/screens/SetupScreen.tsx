@@ -5,7 +5,7 @@ import { FrameDiffMotionSource } from '../tracking/sources/FrameDiffMotionSource
 
 export function SetupScreen() {
   const navigate = useNavigate();
-  const { setMotionSource, setLatestInput } = useGame();
+  const { setMotionSource, setLatestInput, twoPlayer } = useGame();
   const [countdown, setCountdown] = useState(5);
   const [cameraReady, setCameraReady] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -53,18 +53,38 @@ export function SetupScreen() {
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)', opacity: cameraReady ? 1 : 0 }}
       />
 
-      {/* Silhouette overlay */}
-      <svg
-        viewBox="0 0 200 400"
-        style={{ position: 'absolute', width: '40%', maxWidth: 200, height: '70%', maxHeight: 400, opacity: 0.4, pointerEvents: 'none' }}
-      >
-        <circle cx="100" cy="55" r="26" fill="none" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" />
-        <ellipse cx="100" cy="165" rx="38" ry="68" fill="none" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" />
-        <line x1="62" y1="125" x2="32" y2="200" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" strokeLinecap="round" />
-        <line x1="138" y1="125" x2="168" y2="200" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" strokeLinecap="round" />
-        <line x1="82" y1="230" x2="72" y2="345" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" strokeLinecap="round" />
-        <line x1="118" y1="230" x2="128" y2="345" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" strokeLinecap="round" />
-      </svg>
+      {/* Silhouette overlay — 1 or 2 players */}
+      {twoPlayer ? (
+        <>
+          <svg viewBox="0 0 200 400" style={{ position: 'absolute', left: '10%', width: '25%', maxWidth: 150, height: '65%', maxHeight: 380, opacity: 0.5, pointerEvents: 'none' }}>
+            <circle cx="100" cy="55" r="26" fill="none" stroke="#4d90fe" strokeWidth="4" strokeDasharray="8 4" />
+            <ellipse cx="100" cy="165" rx="38" ry="68" fill="none" stroke="#4d90fe" strokeWidth="4" strokeDasharray="8 4" />
+            <line x1="62" y1="125" x2="32" y2="200" stroke="#4d90fe" strokeWidth="4" strokeDasharray="8 4" strokeLinecap="round" />
+            <line x1="138" y1="125" x2="168" y2="200" stroke="#4d90fe" strokeWidth="4" strokeDasharray="8 4" strokeLinecap="round" />
+            <line x1="82" y1="230" x2="72" y2="345" stroke="#4d90fe" strokeWidth="4" strokeDasharray="8 4" strokeLinecap="round" />
+            <line x1="118" y1="230" x2="128" y2="345" stroke="#4d90fe" strokeWidth="4" strokeDasharray="8 4" strokeLinecap="round" />
+            <text x="100" y="395" textAnchor="middle" fill="#4d90fe" fontSize="24" fontWeight="bold">P1</text>
+          </svg>
+          <svg viewBox="0 0 200 400" style={{ position: 'absolute', right: '10%', width: '25%', maxWidth: 150, height: '65%', maxHeight: 380, opacity: 0.5, pointerEvents: 'none' }}>
+            <circle cx="100" cy="55" r="26" fill="none" stroke="#f36f56" strokeWidth="4" strokeDasharray="8 4" />
+            <ellipse cx="100" cy="165" rx="38" ry="68" fill="none" stroke="#f36f56" strokeWidth="4" strokeDasharray="8 4" />
+            <line x1="62" y1="125" x2="32" y2="200" stroke="#f36f56" strokeWidth="4" strokeDasharray="8 4" strokeLinecap="round" />
+            <line x1="138" y1="125" x2="168" y2="200" stroke="#f36f56" strokeWidth="4" strokeDasharray="8 4" strokeLinecap="round" />
+            <line x1="82" y1="230" x2="72" y2="345" stroke="#f36f56" strokeWidth="4" strokeDasharray="8 4" strokeLinecap="round" />
+            <line x1="118" y1="230" x2="128" y2="345" stroke="#f36f56" strokeWidth="4" strokeDasharray="8 4" strokeLinecap="round" />
+            <text x="100" y="395" textAnchor="middle" fill="#f36f56" fontSize="24" fontWeight="bold">P2</text>
+          </svg>
+        </>
+      ) : (
+        <svg viewBox="0 0 200 400" style={{ position: 'absolute', width: '40%', maxWidth: 200, height: '70%', maxHeight: 400, opacity: 0.4, pointerEvents: 'none' }}>
+          <circle cx="100" cy="55" r="26" fill="none" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" />
+          <ellipse cx="100" cy="165" rx="38" ry="68" fill="none" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" />
+          <line x1="62" y1="125" x2="32" y2="200" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" strokeLinecap="round" />
+          <line x1="138" y1="125" x2="168" y2="200" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" strokeLinecap="round" />
+          <line x1="82" y1="230" x2="72" y2="345" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" strokeLinecap="round" />
+          <line x1="118" y1="230" x2="128" y2="345" stroke="#fff" strokeWidth="3" strokeDasharray="8 4" strokeLinecap="round" />
+        </svg>
+      )}
 
       {/* Countdown */}
       <div style={{ position: 'absolute', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, zIndex: 5 }}>

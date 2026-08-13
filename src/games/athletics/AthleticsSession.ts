@@ -164,7 +164,6 @@ export class AthleticsSession implements GameSession {
     if (this.cameraActive) {
       ctx.clearRect(0, 0, width, height);
     } else {
-      // Stadium background
       const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
       bgGrad.addColorStop(0, '#4FC3F7');
       bgGrad.addColorStop(0.7, '#81C784');
@@ -173,81 +172,111 @@ export class AthleticsSession implements GameSession {
       ctx.fillRect(0, 0, width, height);
     }
 
-    // Track
-    ctx.fillStyle = '#D7CCC8';
-    ctx.fillRect(0, height * 0.75, width, height * 0.2);
-    // Track lines
-    ctx.strokeStyle = '#BCAAA4';
-    ctx.lineWidth = 2;
-    for (let i = 1; i < 4; i++) {
-      ctx.beginPath();
-      ctx.moveTo(0, height * 0.75 + i * (height * 0.2 / 4));
-      ctx.lineTo(width, height * 0.75 + i * (height * 0.2 / 4));
-      ctx.stroke();
-    }
-
-    // Challenge instruction
-    const instructions: Record<AthleticsChallenge, string> = {
-      jump: 'Jump the puddles!',
-      reach: 'Reach the stars!',
-      sidestep: 'Step the lily pads!',
-      stretch: 'Stretch to the sky!',
+    // Challenge instruction with big bold styling
+    const instructions: Record<AthleticsChallenge, { text: string; icon: string; color: string }> = {
+      jump: { text: 'JUMP!', icon: '🦘', color: '#E53935' },
+      reach: { text: 'REACH UP!', icon: '⭐', color: '#FFB300' },
+      sidestep: { text: 'STEP SIDE!', icon: '👈👉', color: '#7B1FA2' },
+      stretch: { text: 'STRETCH WIDE!', icon: '🤸', color: '#0288D1' },
     };
-    ctx.fillStyle = '#16323f';
-    ctx.font = 'bold 24px system-ui';
-    ctx.textAlign = 'center';
-    ctx.fillText(instructions[this.currentChallenge], width / 2, height * 0.15);
+    const challenge = instructions[this.currentChallenge];
 
-    // Target zones based on challenge
+    // Timer ring for current challenge
+    const challengeProgress = this.challengeTimer / ATHLETICS_CONFIG.challengeDurationMs;
+    ctx.strokeStyle = challenge.color;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(width / 2, height * 0.12, 30, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * challengeProgress);
+    ctx.stroke();
+
+    // Challenge text with background pill
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.beginPath();
+    ctx.roundRect(width / 2 - 160, height * 0.04, 320, 50, 25);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 28px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${challenge.icon} ${challenge.text} ${challenge.icon}`, width / 2, height * 0.08);
+
+    // Big animated target zones
+    const pulse = Math.sin(this.elapsedMs * 0.005) * 0.2 + 1;
     switch (this.currentChallenge) {
       case 'jump': {
-        // Puddles
-        ctx.fillStyle = 'rgba(33, 150, 243, 0.4)';
+        // Puddle at bottom with arrow up
+        ctx.fillStyle = 'rgba(33, 150, 243, 0.5)';
         ctx.beginPath();
-        ctx.ellipse(width * 0.5, height * 0.82, 40, 15, 0, 0, Math.PI * 2);
+        ctx.ellipse(width * 0.5, height * 0.85, 100 * pulse, 25 * pulse, 0, 0, Math.PI * 2);
         ctx.fill();
+        // Up arrow
+        ctx.fillStyle = '#E53935';
+        ctx.font = `bold ${60 * pulse}px system-ui`;
+        ctx.fillText('⬆', width * 0.5, height * 0.7);
         break;
       }
       case 'reach': {
-        // Stars at top
-        ctx.fillStyle = '#FFD700';
-        ctx.font = '32px system-ui';
-        ctx.fillText('⭐', width * 0.3, height * 0.25);
-        ctx.fillText('⭐', width * 0.7, height * 0.25);
+        // Big stars at top
+        ctx.font = `${50 * pulse}px system-ui`;
+        ctx.fillText('⭐', width * 0.25, height * 0.25);
+        ctx.fillText('⭐', width * 0.5, height * 0.18);
+        ctx.fillText('⭐', width * 0.75, height * 0.25);
+        // Arrow up
+        ctx.fillStyle = '#FFB300';
+        ctx.font = 'bold 40px system-ui';
+        ctx.fillText('🙌 Hands up! 🙌', width * 0.5, height * 0.42);
         break;
       }
       case 'sidestep': {
-        // Lily pads
-        ctx.fillStyle = '#4CAF50';
+        // Big arrows left and right
+        ctx.fillStyle = 'rgba(123, 31, 162, 0.4)';
         ctx.beginPath();
-        ctx.ellipse(width * 0.25, height * 0.8, 25, 15, 0, 0, Math.PI * 2);
+        ctx.arc(width * 0.15, height * 0.5, 60 * pulse, 0, Math.PI * 2);
         ctx.fill();
         ctx.beginPath();
-        ctx.ellipse(width * 0.75, height * 0.8, 25, 15, 0, 0, Math.PI * 2);
+        ctx.arc(width * 0.85, height * 0.5, 60 * pulse, 0, Math.PI * 2);
         ctx.fill();
+        ctx.font = `bold ${70 * pulse}px system-ui`;
+        ctx.fillText('👈', width * 0.15, height * 0.52);
+        ctx.fillText('👉', width * 0.85, height * 0.52);
         break;
       }
       case 'stretch': {
-        // Targets at sides
-        ctx.fillStyle = '#FF9800';
+        // Targets on sides
+        ctx.fillStyle = 'rgba(2, 136, 209, 0.4)';
         ctx.beginPath();
-        ctx.arc(width * 0.1, height * 0.4, 20, 0, Math.PI * 2);
+        ctx.arc(width * 0.08, height * 0.4, 50 * pulse, 0, Math.PI * 2);
         ctx.fill();
         ctx.beginPath();
-        ctx.arc(width * 0.9, height * 0.4, 20, 0, Math.PI * 2);
+        ctx.arc(width * 0.92, height * 0.4, 50 * pulse, 0, Math.PI * 2);
         ctx.fill();
+        ctx.font = 'bold 36px system-ui';
+        ctx.fillStyle = '#0288D1';
+        ctx.fillText('← stretch arms →', width * 0.5, height * 0.55);
         break;
       }
     }
 
-    // Action confirmation flash
+    // Running computer opponents along the bottom
+    const trackY = height * 0.88;
+    const runners = ['🐕', '🐈', '🐇'];
+    for (let i = 0; i < runners.length; i++) {
+      const speed = 0.3 + i * 0.15;
+      const runnerX = ((this.elapsedMs * speed * 0.001) % 1.2 - 0.1) * width;
+      ctx.font = '32px system-ui';
+      ctx.fillText(runners[i], runnerX, trackY + i * 20);
+    }
+
+    // Action confirmation
     if (this.actionDetected) {
-      ctx.fillStyle = 'rgba(56, 168, 115, 0.15)';
+      ctx.fillStyle = `rgba(56, 168, 115, 0.2)`;
       ctx.fillRect(0, 0, width, height);
-      ctx.fillStyle = '#38a873';
-      ctx.font = 'bold 32px system-ui';
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 60px system-ui';
       ctx.textAlign = 'center';
-      ctx.fillText('✓', width / 2, height * 0.45);
+      ctx.shadowColor = '#38a873';
+      ctx.shadowBlur = 15;
+      ctx.fillText('✓ NICE!', width / 2, height * 0.45);
+      ctx.shadowBlur = 0;
     }
   }
 
